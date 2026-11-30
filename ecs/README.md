@@ -20,8 +20,9 @@ run takes 30 to 45 minutes.
 
 ## Monthly refresh
 
-AWS blocks ECS task launches for this account (`RunTask` returns `BlockedException`, see
-[infra/README.md](../infra/README.md#the-scraper-task)), so the scraper runs locally once a month. From the repo root, with AWS credentials configured:
+An EventBridge rule runs the scraper as an ECS task on the first of each month (see
+[infra/README.md](../infra/README.md#the-scraper-task)); its log is in CloudWatch under
+`/ecs/flights-scraper`. To run it by hand instead, from the repo root with AWS credentials configured:
 
 ```bash
 cp ecs/.env.sample ecs/.env       # once

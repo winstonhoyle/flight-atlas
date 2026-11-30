@@ -3,14 +3,66 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <title>Flight Atlas API</title>
+    <title>Flight Atlas API: Direct Flight Routes of the Americas as JSON</title>
+    <meta
+      name="description"
+      content="A free JSON API of every direct flight route that touches an airport in the Americas, by airport, airline and month, built from Wikipedia. No key needed."
+    />
+    <link rel="canonical" href="https://flightatlas.io/docs" />
     <link rel="icon" href="/favicon.ico" />
     <link
       rel="stylesheet"
       href="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui.min.css"
     />
+    <style>
+      .intro {
+        max-width: 1460px;
+        margin: 0 auto;
+        padding: 20px 20px 0;
+        font-family: sans-serif;
+        line-height: 1.5;
+      }
+    </style>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@type": "Dataset",
+        "name": "Flight Atlas direct flight routes",
+        "description": "Every direct flight route that touches an airport in the Americas, with the airlines that fly it, from the Airlines and destinations tables on English Wikipedia. One snapshot a month.",
+        "url": "https://flightatlas.io/docs",
+        "isAccessibleForFree": true,
+        "creator": {
+          "@type": "Organization",
+          "name": "Flight Atlas",
+          "url": "https://flightatlas.io/"
+        },
+        "spatialCoverage": "The Americas",
+        "distribution": [
+          {
+            "@type": "DataDownload",
+            "encodingFormat": "application/json",
+            "contentUrl": "https://api.flightatlas.io/routes"
+          },
+          {
+            "@type": "DataDownload",
+            "encodingFormat": "application/geo+json",
+            "contentUrl": "https://api.flightatlas.io/airports"
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
+    <main class="intro">
+      <h1>Flight Atlas API</h1>
+      <p>
+        A free JSON API of every direct flight route that touches an airport in the Americas: the
+        airports, the airlines, and which airlines fly each route, in monthly snapshots built from
+        the Airlines and destinations tables on English Wikipedia. No key is needed; each IP may
+        make 100 requests in 10 seconds. The same data draws the
+        <a href="/">Flight Atlas map</a>.
+      </p>
+    </main>
     <div id="swagger-ui"></div>
     <script src="https://cdnjs.cloudflare.com/ajax/libs/swagger-ui/5.17.14/swagger-ui-bundle.min.js"></script>
     <script>

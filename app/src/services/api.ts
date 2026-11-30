@@ -1,3 +1,4 @@
+import { monthLabel } from "@/i18n/pageText";
 import { tagOf } from "@/i18n/translate";
 import { isService } from "@/utils/service";
 import type { Airlines, Airport, MonthOption, Problem, RoutePair, RouteRow } from "@/types";
@@ -91,15 +92,11 @@ export const fetchProblems = (snapshot: MonthOption | null): Promise<Problem[]> 
 
 export const fetchMonths = async (): Promise<MonthOption[]> => {
   const data = await fetchJSON("/available_months", isMonthRows);
-  const monthName = new Intl.DateTimeFormat(tagOf(window.location.pathname), {
-    month: "long",
-    year: "numeric",
-    timeZone: "UTC",
-  });
+  const tag = tagOf(window.location.pathname);
 
   return data
     .map(({ month, year }) => ({
-      label: monthName.format(Date.UTC(parseInt(year, 10), parseInt(month, 10) - 1)),
+      label: monthLabel(tag, parseInt(year, 10), parseInt(month, 10)),
       month: month.padStart(2, "0"),
       year: parseInt(year, 10),
     }))

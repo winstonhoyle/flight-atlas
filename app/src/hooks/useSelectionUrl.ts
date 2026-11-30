@@ -1,32 +1,19 @@
 import { useEffect, useEffectEvent, useRef } from "react";
 import { useI18n } from "@/i18n/context";
 import { SITE_URL, alternates } from "@/i18n/translate";
-import {
-  buildSelectionPath,
-  parseSelectionPath,
-  selectionTitle,
-  type Selection,
-} from "@/utils/selectionPath";
+import { buildSelectionPath, parseSelectionPath, type Selection } from "@/utils/selectionPath";
 
 type Options = {
   ready: boolean;
   selection: Selection;
   resolve: (selection: Selection) => Selection;
   apply: (selection: Selection) => void;
-  airlineName?: string;
-  airportCity?: string;
+  title: string;
 };
 
-export const useSelectionUrl = ({
-  ready,
-  selection,
-  resolve,
-  apply,
-  airlineName,
-  airportCity,
-}: Options) => {
+export const useSelectionUrl = ({ ready, selection, resolve, apply, title }: Options) => {
   const appliedRef = useRef(false);
-  const { t, href } = useI18n();
+  const { href } = useI18n();
 
   const applyLocation = useEffectEvent(() => {
     const wanted = resolve(parseSelectionPath(window.location.pathname));
@@ -56,9 +43,8 @@ export const useSelectionUrl = ({
   }, [airport, destination, airline, href]);
 
   useEffect(() => {
-    const current = { airport, destination, airline };
-    const path = buildSelectionPath(current);
-    document.title = selectionTitle(t, current, airlineName, airportCity);
+    const path = buildSelectionPath({ airport, destination, airline });
+    document.title = title;
     document
       .querySelector('link[rel="canonical"]')
       ?.setAttribute("href", `${SITE_URL}${href(path)}`);
@@ -67,5 +53,5 @@ export const useSelectionUrl = ({
         .querySelector(`link[rel="alternate"][hreflang="${hreflang}"]`)
         ?.setAttribute("href", alternate);
     }
-  }, [airport, destination, airline, airlineName, airportCity, t, href]);
+  }, [airport, destination, airline, title, href]);
 };

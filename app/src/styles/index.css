@@ -13,6 +13,10 @@ body,
   margin: 0;
 }
 
+#root {
+  display: flow-root;
+}
+
 body {
   font-family: var(--fa-font-sans);
   font-size: var(--fa-font-size-sm);

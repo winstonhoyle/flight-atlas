@@ -1,5 +1,5 @@
 ############################################################
-# Alerts by email: API errors and monthly AWS spend
+# Alerts by email: API errors, a failed scraper launch, and monthly AWS spend
 ############################################################
 resource "aws_sns_topic" "alerts" {
   name = "flight-atlas-alerts"
@@ -26,6 +26,21 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
   treat_missing_data  = "notBreaching"
   alarm_actions       = [aws_sns_topic.alerts.arn]
   ok_actions          = [aws_sns_topic.alerts.arn]
+}
+
+resource "aws_cloudwatch_metric_alarm" "scraper_launch" {
+  alarm_name          = "flight-atlas-scraper-launch"
+  alarm_description   = "EventBridge couldn't start the monthly scraper task."
+  namespace           = "AWS/Events"
+  metric_name         = "FailedInvocations"
+  dimensions          = { RuleName = aws_cloudwatch_event_rule.monthly_schedule.name }
+  statistic           = "Sum"
+  period              = 3600
+  evaluation_periods  = 1
+  threshold           = 1
+  comparison_operator = "GreaterThanOrEqualToThreshold"
+  treat_missing_data  = "notBreaching"
+  alarm_actions       = [aws_sns_topic.alerts.arn]
 }
 
 resource "aws_cloudwatch_metric_alarm" "lambda_errors" {

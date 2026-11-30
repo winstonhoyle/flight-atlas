@@ -1,11 +1,23 @@
 {
   "(opens in a new tab)": "(s’ouvre dans un nouvel onglet)",
+  "{added} and {lost} since {from}.": "{added} et {lost} depuis {from}.",
   "{airline} ({code}) routes": "Routes de {airline} ({code})",
+  "{airline} ({code}) routes to the Americas": "Routes de {airline} ({code}) vers les Amériques",
   "{airline} flies direct from {n} airport on this map.": [
     "{airline} assure des vols directs depuis {n} aéroport sur cette carte.",
     "{airline} assure des vols directs depuis {n} aéroports sur cette carte."
   ],
-  "{airline} routes in the Americas": "Routes de {airline} dans les Amériques",
+  "{airline} flies every route.": "{airline} assure toutes les liaisons.",
+  "{airline} flies nonstop from {n} airport as of {month}.": [
+    "{airline} assure des vols sans escale depuis {n} aéroport en {month}.",
+    "{airline} assure des vols sans escale depuis {n} aéroports en {month}."
+  ],
+  "{airline} flies nonstop to and from the Americas at {n} airport as of {month}.": [
+    "{airline} relie sans escale les Amériques dans {n} aéroport en {month}.",
+    "{airline} relie sans escale les Amériques dans {n} aéroports en {month}."
+  ],
+  "{airline} Routes & Destinations Map": "Carte des routes et destinations de {airline}",
+  "{airline} Routes to the Americas": "Routes de {airline} vers les Amériques",
   "{airport} direct flights on {airline}": "Vols directs depuis {airport} avec {airline}",
   "{airport} has direct flights to {destinations} on {airlines}.": "{airport} offre des vols directs vers {destinations} avec {airlines}.",
   "{airport} has direct flights to {n} destination.": [
@@ -20,12 +32,33 @@
     "{airport} a de nouvelles routes vers {n} destination.",
     "{airport} a de nouvelles routes vers {n} destinations."
   ],
+  "{airport} has nonstop flights to {destinations} in the Americas on {airlines} as of {month}.": "L'{airport} offre des vols sans escale vers {destinations} dans les Amériques avec {airlines} en {month}.",
+  "{airport} has nonstop flights to {destinations} on {airlines} as of {month}.": "L'{airport} offre des vols sans escale vers {destinations} avec {airlines} en {month}.",
   "{airport} isn’t on the map: its Wikipedia routes couldn’t be read.": "{airport} ne figure pas sur la carte : ses routes sur Wikipédia n’ont pas pu être lues.",
+  "{city} Airport": "Aéroport de {city}",
   "{from} to {to}": "{from} à {to}",
   "{from} to {to} direct flights": "Vols directs de {from} à {to}",
+  "{from} to {to}: Nonstop Flights & Airlines": "{from} vers {to} : vols sans escale et compagnies",
   "{n} airline": ["{n} compagnie aérienne", "{n} compagnies aériennes"],
+  "{n} airline flies direct routes that touch the Americas. Pick one to see where it flies.": [
+    "{n} compagnie aérienne assure des liaisons directes qui desservent les Amériques. Choisissez-en une pour voir où elle va.",
+    "{n} compagnies aériennes assurent des liaisons directes qui desservent les Amériques. Choisissez-en une pour voir où elle va."
+  ],
+  "{n} airline flies nonstop from {from} to {to}: {airlines}.": [
+    "{n} compagnie relie sans escale {from} et {to} : {airlines}.",
+    "{n} compagnies relient sans escale {from} et {to} : {airlines}."
+  ],
+  "{n} airline, including {names}": [
+    "{n} compagnie aérienne, dont {names}",
+    "{n} compagnies aériennes, dont {names}"
+  ],
   "{n} airport": ["{n} aéroport", "{n} aéroports"],
+  "{n} airport lists nonstop flights to {airport}.": [
+    "{n} aéroport a des vols sans escale vers {airport}.",
+    "{n} aéroports ont des vols sans escale vers {airport}."
+  ],
   "{n} destination": ["{n} destination", "{n} destinations"],
+  "{n} dropped route": ["{n} liaison supprimée", "{n} liaisons supprimées"],
   "{n} lost route": ["{n} route perdue", "{n} routes perdues"],
   "{n} more airport. Search above for one.": [
     "{n} autre aéroport. Cherchez-le ci-dessus.",
@@ -41,10 +74,18 @@
     "{name} ({iata}) : {n} problème",
     "{name} ({iata}) : {n} problèmes"
   ],
-  "{name} in {city}": "{name} à {city}",
+  "{place} ({airport}) to the Americas: {n} Nonstop Route": [
+    "{place} ({airport}) vers les Amériques : {n} liaison sans escale",
+    "{place} ({airport}) vers les Amériques : {n} liaisons sans escale"
+  ],
+  "{place} ({airport}): {n} Nonstop Destination & Airlines": [
+    "{place} ({airport}) : {n} destination sans escale et compagnies",
+    "{place} ({airport}) : {n} destinations sans escale et compagnies"
+  ],
   "{problems} across {airports} and {airlines}.": "{problems} dans {airports} et {airlines}.",
   "{problems} in {month} may explain some of these changes.": "Explication possible de certains de ces changements : {problems} en {month}.",
   "A flight route map of every direct flight between airports in the Americas. Pick an airport to see where it flies nonstop and which airlines fly each route.": "Une carte des routes de tous les vols directs entre les aéroports des Amériques. Choisissez un aéroport pour voir où il offre des vols sans escale et quelles compagnies aériennes desservent chaque route.",
+  "A page for an airport outside the Americas lists only its routes to and from the Americas.": "La page d'un aéroport hors des Amériques ne liste que ses liaisons vers et depuis les Amériques.",
   "About Flight Atlas": "À propos de Flight Atlas",
   "Advanced": "Avancé",
   "Airline": "Compagnie aérienne",
@@ -52,8 +93,11 @@
   "Airline page has no IATA code": "La page de la compagnie n’a pas de code IATA",
   "Airlines": "Compagnies aériennes",
   "Airlines flying this route": "Compagnies qui desservent cette route",
+  "Airlines with the most destinations: {list}.": "Compagnies avec le plus de destinations : {list}.",
   "Airport pages:": "Pages des aéroports :",
+  "Airport rankings": "Classement des aéroports",
   "Airports": "Aéroports",
+  "Airports with the most {airline} destinations: {list}.": "Aéroports avec le plus de destinations {airline} : {list}.",
   "All airlines": "Toutes les compagnies",
   "All airports": "Tous les aéroports",
   "API docs": "Documentation de l’API",
@@ -67,51 +111,59 @@
   "Collapse legend": "Réduire la légende",
   "Collapse panel": "Réduire le panneau",
   "Compare months": "Comparer les mois",
+  "Coverage": "Couverture",
   "Data from {month}": "Données de {month}",
   "data problems": "problèmes de données",
   "Data snapshot month": "Mois des données",
   "Data snapshot: the month the routes were collected, not a flight schedule.": "Instantané des données : le mois où les routes ont été recueillies, et non un horaire de vols.",
   "Destination airport": "Aéroport de destination",
   "Destinations": "Destinations",
+  "Destinations with the most airlines: {list}.": "Destinations desservies par le plus de compagnies : {list}.",
   "Details": "Détails",
-  "Direct flight routes": "Routes de vols directs",
+  "Direct flight route map of the Americas": "Carte des vols directs des Amériques",
   "Direct flight routes from {n} airport in the Americas, on a map.": [
     "Routes de vols directs depuis {n} aéroport des Amériques, sur une carte.",
     "Routes de vols directs depuis {n} aéroports des Amériques, sur une carte."
   ],
   "Direct flight routes from the airports in the Americas with the most destinations.": "Routes de vols directs depuis les aéroports des Amériques qui ont le plus de destinations.",
-  "Direct flights from {n} airport in the Americas.": [
-    "Vols directs depuis {n} aéroport des Amériques.",
-    "Vols directs depuis {n} aéroports des Amériques."
-  ],
   "Direct flights from {n} airport in the Americas. Pick one to see where it flies.": [
     "Vols directs depuis {n} aéroport des Amériques. Choisissez-le pour voir où il vole.",
     "Vols directs depuis {n} aéroports des Amériques. Choisissez-en un pour voir où il vole."
   ],
-  "Direct flights from {place} ({airport})": "Vols directs depuis {place} ({airport})",
-  "Direct flights from {place} ({airport}) to {n} destination, on a map.": [
-    "Vols directs depuis {place} ({airport}) vers {n} destination, sur une carte.",
-    "Vols directs depuis {place} ({airport}) vers {n} destinations, sur une carte."
-  ],
+  "Direct flights from {place} ({airport})": "Vols directs depuis l'{place} ({airport})",
   "Draw the map with your GPU": "Dessiner la carte avec votre GPU",
   "Every direct flight route between airports in the Americas, on a map.": "Toutes les routes de vols directs entre les aéroports des Amériques, sur une carte.",
-  "Every direct route {airline} ({code}) flies from airports in the Americas, on a map.": "Toutes les routes directes qu’exploite {airline} ({code}) depuis les aéroports des Amériques, sur une carte.",
+  "Every nonstop route {airline} flies to and from the Americas, across {n} airport.": [
+    "Toutes les liaisons sans escale de {airline} vers et depuis les Amériques, dans {n} aéroport.",
+    "Toutes les liaisons sans escale de {airline} vers et depuis les Amériques, dans {n} aéroports."
+  ],
+  "Every route change in {month}": "Tous les changements de liaisons de {month}",
   "Expand legend": "Développer la légende",
   "Expand panel": "Développer le panneau",
   "Explore direct flight routes between airports across the Americas in a fast, interactive map. Built with React and serverless AWS services.": "Explorez les routes de vols directs entre les aéroports des Amériques sur une carte interactive et rapide. Conçu avec React et des services AWS sans serveur.",
   "Find an airport or airline": "Trouver un aéroport ou une compagnie",
+  "Flight Atlas is made by Winston Hoyle. The code is open source on {github}.": "Flight Atlas est réalisé par Winston Hoyle. Le code est libre, sur {github}.",
+  "Flight Atlas maps every direct flight route that touches an airport in the Americas, built each month from the Airlines and destinations tables on English Wikipedia.": "Flight Atlas cartographie toutes les liaisons directes qui desservent un aéroport des Amériques, à partir des tableaux des compagnies et destinations de Wikipédia en anglais, chaque mois.",
   "Flight Atlas reads its routes from each airport’s “Airlines and destinations” table on Wikipedia. These are the pages it couldn’t fully read in a month’s scrape, so some routes are missing. Fixing the page on Wikipedia fixes the map at the next scrape.": "Flight Atlas tire ses routes du tableau « Airlines and destinations » de chaque aéroport sur Wikipédia. Voici les pages qu’il n’a pas pu lire entièrement lors de la collecte d’un mois; certaines routes sont donc manquantes. Corriger la page sur Wikipédia corrige la carte à la prochaine collecte.",
+  "Flight Atlas: a map of direct flight routes across the Americas.": "Flight Atlas : une carte des vols directs dans les Amériques.",
   "Flight Atlas: a map of direct flight routes from Kansas City across the Americas.": "Flight Atlas : une carte des routes de vols directs depuis Kansas City à travers les Amériques.",
   "Flight Atlas: direct flight route map of the Americas": "Flight Atlas : carte des routes de vols directs des Amériques",
   "Flight route map": "Carte des routes de vols",
+  "Flights from {place} ({airport}) to the Americas": "Vols depuis l'{place} ({airport}) vers les Amériques",
   "From month": "Mois de début",
+  "How it's made": "Comment c'est fait",
   "Language": "Langue",
+  "Limits": "Limites",
   "Loading airports and routes…": "Chargement des aéroports et des routes…",
   "Loading problems…": "Chargement des problèmes…",
   "Lost routes": "Routes perdues",
   "Lost routes, {range}": "Routes perdues, {range}",
   "Made by {author}.": "Créé par {author}.",
+  "Most airlines": "Le plus de compagnies",
+  "Most nonstop destinations": "Le plus de destinations sans escale",
+  "Nearby airports": "Aéroports à proximité",
   "Needs an earlier month of data to compare with.": "Il faut un mois de données antérieur pour comparer.",
+  "New and dropped nonstop routes, {month}": "Liaisons sans escale nouvelles et supprimées, {month}",
   "New routes": "Nouvelles routes",
   "New routes, {range}": "Nouvelles routes, {range}",
   "No coordinates": "Aucune coordonnée",
@@ -119,15 +171,34 @@
   "No new routes, {range}.": "Aucune nouvelle route, {range}.",
   "No options": "Aucune option",
   "No problems were recorded for this month.": "Aucun problème n’a été consigné pour ce mois.",
+  "Nonstop flights from {from} to {to}": "Vols sans escale de {from} vers {to}",
+  "Nonstop flights from {place} ({airport}) to {n} destination in the Americas on {airlines}.": [
+    "Vols sans escale depuis {place} ({airport}) vers {n} destination dans les Amériques avec {airlines}.",
+    "Vols sans escale depuis {place} ({airport}) vers {n} destinations dans les Amériques avec {airlines}."
+  ],
+  "Nonstop flights from {place} ({airport}) to {n} destination on {airlines}.": [
+    "Vols sans escale depuis {place} ({airport}) vers {n} destination avec {airlines}.",
+    "Vols sans escale depuis {place} ({airport}) vers {n} destinations avec {airlines}."
+  ],
+  "Nonstop flights from {place} ({airport}) to {n} destination.": [
+    "Vols sans escale depuis {place} ({airport}) vers {n} destination.",
+    "Vols sans escale depuis {place} ({airport}) vers {n} destinations."
+  ],
+  "Nonstop routes airlines started and stopped in the Americas, from Wikipedia.": "Les liaisons sans escale ouvertes et fermées par les compagnies dans les Amériques, d'après Wikipédia.",
+  "On the first of each month a scraper reads Wikipedia's lists of airports in the United States, Canada, Mexico, Central America, the Caribbean and South America, then each airport's Airlines and destinations table.": "Le premier de chaque mois, un programme lit les listes d'aéroports de Wikipédia pour les États-Unis, le Canada, le Mexique, l'Amérique centrale, les Caraïbes et l'Amérique du Sud, puis le tableau des compagnies et destinations de chaque aéroport.",
   "Open this API request in a new tab": "Ouvrir cette requête d’API dans un nouvel onglet",
   "Origin airport": "Aéroport d’origine",
   "Other pages": "Autres pages",
   "Over 100": "Plus de 100",
   "Page doesn't follow the usual format": "La page ne suit pas le format habituel",
+  "Pages the scraper couldn't fully read are listed under {errors}.": "Les pages que le programme n'a pas pu lire entièrement sont listées dans {errors}.",
   "Pages the scraper couldn't fully read, so some routes may be missing from the map.": "Pages que le robot n’a pas pu lire entièrement; il peut donc manquer des routes sur la carte.",
   "Read the code on {github} or use the data through the {api}.": "Consultez le code sur {github} ou utilisez les données par l’{api}.",
+  "Route changes by month": "Changements de liaisons par mois",
   "Route listed by only one airport": "Route indiquée par un seul aéroport",
+  "Route map updated {month}.": "Carte des routes mise à jour en {month}.",
   "Routes come from Wikipedia. Gray airports have pages the scraper couldn’t read; see the {problems}.": "Les routes proviennent de Wikipédia. Les aéroports en gris ont des pages que le robot n’a pas pu lire; consultez les {problems}.",
+  "Routes from those airports, and the airports elsewhere in the world they fly to.": "Les liaisons depuis ces aéroports, et les aéroports du reste du monde qu'elles desservent.",
   "routes unreadable": "routes illisibles",
   "Routes unreadable": "Routes illisibles",
   "Scrape month": "Mois de la collecte",
@@ -141,15 +212,40 @@
   "See all flights from {airport}": "Voir tous les vols depuis {airport}",
   "Select a month": "Choisir un mois",
   "Show": "Afficher",
+  "Source: {wikipedia} destination tables.": "Source : tableaux des destinations de {wikipedia}.",
+  "The {n} airports with the most nonstop destinations, and the {n} with the most airlines.": "Les {n} aéroports avec le plus de destinations sans escale, et les {n} avec le plus de compagnies.",
+  "The airports in the Americas with the most nonstop destinations and the most airlines.": "Les aéroports des Amériques avec le plus de destinations sans escale et le plus de compagnies.",
   "The comparison is built from these two requests.": "La comparaison est établie à partir de ces deux requêtes.",
+  "The data for {month} covers {airports} airports and {airlines} airlines.": "Les données de {month} couvrent {airports} aéroports et {airlines} compagnies aériennes.",
   "The direct routes {airline} flies from airports in the Americas.": "Les routes directes de {airline} depuis les aéroports des Amériques.",
+  "The direct routes of {n} airline flying in the Americas, on a map.": [
+    "Les liaisons directes de {n} compagnie aérienne dans les Amériques, sur une carte.",
+    "Les liaisons directes de {n} compagnies aériennes dans les Amériques, sur une carte."
+  ],
+  "The flight covers {distance}.": "Le vol couvre {distance}.",
+  "The nonstop routes airlines added and dropped in the Americas, month by month.": "Les liaisons sans escale ouvertes et fermées par les compagnies dans les Amériques, mois par mois.",
+  "The routes are what Wikipedia lists, not airline schedules, so a route can be missing, out of date or seasonal.": "Les liaisons sont celles que liste Wikipédia, pas les horaires des compagnies : une liaison peut manquer, être périmée ou saisonnière.",
+  "The routes go to a free API that the map and these pages read.": "Les routes alimentent une API gratuite que lisent la carte et ces pages.",
   "to": "à",
+  "To fix a route, edit the airport's Wikipedia page; the next month's data picks it up.": "Pour corriger une liaison, modifiez la page Wikipédia de l'aéroport ; les données du mois suivant en tiendront compte.",
   "To month": "Mois de fin",
   "Unknown airline": "Compagnie inconnue",
   "Unknown airport": "Aéroport inconnu",
   "Unreadable destination page": "Page de destination illisible",
   "View on the map": "Voir sur la carte",
   "Welcome to Flight Atlas": "Bienvenue sur Flight Atlas",
+  "What changed at {place} in {month}?": "Qu'est-ce qui a changé à {place} en {month} ?",
+  "What changed for {airline} in {month}?": "Qu'est-ce qui a changé pour {airline} en {month} ?",
+  "Where {airline} flies: every nonstop route from its {n} airport, busiest first.": [
+    "Où vole {airline} : toutes ses liaisons sans escale depuis {n} aéroport, des plus desservis aux moins desservis.",
+    "Où vole {airline} : toutes ses liaisons sans escale depuis ses {n} aéroports, des plus desservis aux moins desservis."
+  ],
+  "Where can I fly nonstop from {place}?": "Où peut-on aller sans escale depuis {place} ?",
+  "Where does {airline} fly nonstop?": "Où {airline} vole-t-elle sans escale ?",
+  "Which airlines fly nonstop from {from} to {to}?": "Quelles compagnies relient sans escale {from} et {to} ?",
+  "Which airlines fly nonstop from {place}?": "Quelles compagnies assurent des vols sans escale depuis {place} ?",
+  "Which airports have nonstop flights to {place}?": "Quels aéroports ont des vols sans escale vers {place} ?",
+  "Who makes it": "Qui le fait",
   "Wikipedia airport and airline pages the Flight Atlas scraper couldn't fully read, by airport and airline.": "Pages Wikipédia d’aéroports et de compagnies aériennes que le robot de Flight Atlas n’a pas pu lire entièrement, par aéroport et par compagnie.",
   "Wikipedia data problems": "Problèmes de données Wikipédia",
   "Wikipedia page": "Page Wikipédia",

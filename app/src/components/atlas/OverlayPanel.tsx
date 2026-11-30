@@ -18,6 +18,8 @@ import styles from "./OverlayPanel.module.css";
 type Option = { value: string; label: string; search?: string };
 
 type OverlayPanelProps = {
+  /** The page's H1: the same text as the static page's for the selection. */
+  heading?: string;
   airports: Airport[];
   selectedAirport: Airport | null;
   setSelectedAirport: (airport: Airport | null) => void;
@@ -59,6 +61,7 @@ const buildApiUrl = (
 };
 
 export const OverlayPanel = ({
+  heading,
   airports,
   selectedAirport,
   setSelectedAirport,
@@ -157,16 +160,18 @@ export const OverlayPanel = ({
     <Panel id="overlay-panel" className={styles.panel}>
       <div className={styles.header}>
         <div>
-          <h1 className={styles.title}>{t("Direct flight routes")}</h1>
-          {snapshot && (
-            <p className={styles.snapshot}>
-              {compare
+          <h1 className={styles.title}>
+            {heading ?? t("Direct flight route map of the Americas")}
+          </h1>
+          <p className={styles.snapshot}>
+            {!snapshot
+              ? "\u00a0"
+              : compare
                 ? compare.show === "added"
                   ? t("New routes, {range}", { range })
                   : t("Lost routes, {range}", { range })
                 : t("Data from {month}", { month: snapshot.label })}
-            </p>
-          )}
+          </p>
         </div>
         <IconButton
           label={isOpen ? t("Collapse panel") : t("Expand panel")}

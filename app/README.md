@@ -114,24 +114,68 @@ a bad expression.
 Each component is three files side by side: `Name.tsx`, `Name.module.css`, and `Name.test.tsx`
 when it has tests. Colors, type, spacing, and component rules are in [DESIGN.md](../DESIGN.md).
 
-After `vite build`, `scripts/build-pages.js` fetches every airport and airline from the live
-API and writes `dist/sitemap.xml` plus one HTML page per airport and airline (`dist/ATL.html`,
-`dist/airline/DL.html`, served at `/ATL` and `/airline/DL`). Each is a copy of `dist/index.html` with its own title,
-description, canonical link, Open Graph tags, JSON-LD (`Airport` or `Airline`), and a one-line
-summary inside `#root`, so search engines and link previews see real content before JavaScript
-runs. If the API is down, only the sitemap's home page is written.
+After `vite build`, `scripts/build-pages.js` fetches the airports, airlines and routes from the
+live API and writes the static site around the app:
 
-Titles are `Direct flights from Atlanta (ATL)` for airports (the airport name when a city is
-missing) and `Delta Air Lines routes in the Americas` for airlines. `selectionTitle` in
-`utils/selectionPath.ts` writes the same text when the app changes the title, so the two agree.
+| Output                                                           | Built by                                      | What it is                                                                                             |
+| ---------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
+| `dist/ATL.html`, `dist/airline/DL.html`                          | `airportPage`, `airlinePage`                  | One page per airport and airline, served at `/ATL` and `/airline/DL`                                   |
+| `dist/about.html`                                                | `aboutPage`                                   | How the data is made, its coverage and limits                                                          |
+| `dist/airports.html`, `dist/airlines.html`, `dist/rankings.html` | `directoryPage`                               | Every airport, every airline, and the top 100 airports by destinations and by airlines                 |
+| `dist/changes/2026-12.html`, `dist/changes.html`                 | `changesPage`, `changesIndexPage`             | Routes added and dropped since the month before, one page per pair of snapshot months, and an index    |
+| `dist/llms.txt`                                                  | `llmsTxt`                                     | What the site covers and its URL patterns, for AI assistants; same sentences as `/about` (`aboutText`) |
+| `dist/sitemap.xml`, `dist/_redirects`, `dist/404.html`           | `sitemapXml`, `redirectRules`, `notFoundPage` | See below                                                                                              |
+
+The footer of every page links the directories, the rankings and `/about`. Route changes come from
+`routeChanges` in `src/utils/routeDiff.js`, the same function the app uses to compare months, so
+they appear once a second month has been scraped. If the API is down, only the home, `/about` and
+`/errors` pages are written.
+
+An airport or airline page is a copy of `dist/index.html` with its own title, description,
+canonical link, Open Graph tags and JSON-LD, plus an H1 and a one-line summary inside `#root`, so
+search engines and link previews see real content before JavaScript runs. The app replaces `#root`
+but keeps the `.about` section after it. `#root` is a `flow-root`, so the static H1's margin can't
+shift the page when the app takes over.
+
+The `.about` section asks the questions people search for: "Where can I fly nonstop from Tucson
+(TUS)?", "Which airlines fly nonstop from …?", "Which airports have nonstop flights to …?" and, on
+airline pages, "Where does Delta fly nonstop?". Each answer gives the counts, the busiest airlines
+or airports and the data month from `/available_months`, then the list it summarizes. When there
+is an earlier month, "What changed at … in …?" follows. The section ends with the five nearest
+airports (`nearestAirports`, using `distanceMiles` from `src/utils/distance.js`, which the map also
+uses) and the Wikipedia source. `questions` writes the HTML and `faq` writes the matching
+`FAQPage` from the same strings.
+
+The JSON-LD is a `@graph`: a `WebPage` with `dateModified` (the data month), the publisher and a
+`BreadcrumbList`, then the `Airport` or `Airline`, an `ItemList` of its destinations or airports,
+and the `FAQPage`. The home page's `WebSite` names the publisher and author; keep the copy in
+`index.html` in step with `homePage`.
+
+Titles are `Atlanta Airport (ATL): 248 Nonstop Destinations & Airlines` for airports (the airport
+name when a city is missing) and `Delta Air Lines Routes & Destinations Map` for airlines, with
+` | Flight Atlas` added only while the title stays within 60 characters. An airport outside the
+Americas, or an airline most of whose routes touch one, is titled `… to the Americas`, because the
+data only has its routes to and from the Americas; `inAmericas` is a longitude and latitude box
+until airports carry a country. The wording lives in `src/i18n/pageText.js` (plain JS with a
+`.d.ts`, like `translate.js`), which both the build and the app use: `selectionTitle` and
+`selectionHeading` in `utils/selectionPath.ts` give the app's title and panel H1 the same text as
+the static page's title and H1. Descriptions name the three airlines with the most destinations
+and the data month.
 
 The build also writes `dist/404.html` (a plain page with `noindex`). With that file present,
 Cloudflare Pages answers unknown paths with a 404 instead of `index.html`. The app makes URLs with
 no file of their own (`/ATL/DFW`, `/ATL/airline/DL`), so the build writes `dist/_redirects` from
 `redirectRules` in `scripts/pages.js`. It rewrites those two shapes to `dist/app.html`, a copy of
 the plain `index.html`. Rewriting to `/index.html` doesn't work: Pages redirects it to `/` and the
-selection is lost. Earlier rules let `/assets/*`, `/airline/DL` and each language's own pages
-through, because the two-segment rules would otherwise catch them.
+selection is lost. Earlier rules let `/assets/*`, `/airline/DL`, `/changes/2026-12` and each language's own
+pages through, because the two-segment rules would otherwise catch them.
+
+Route pages (`/TUS/DAL`, `routePage`) are written for the `ROUTE_PAGES` busiest routes by airline
+count (`busiestRoutes`), in English only, each with its own static rule ahead of the two-segment
+rewrite. `ROUTE_PAGES` is 0, so none are written yet; raise it as its own release. Pages allows
+2,000 static rules, so past that every route needs a page and one dynamic rule instead. Their title
+and H1 come from `routeTitle` and `routeHeading` in `src/i18n/pageText.js`, which the app uses for
+`/TUS/DAL` too.
 
 To test these files before a deploy, run `npm run build`, then `npx wrangler@4 pages dev dist`
 (the same routing as Pages). `/XYZ` and `/a/b/c` should be 404; `/ATL/DFW`, `/airline/W8`,
@@ -159,7 +203,9 @@ Write a message in code as `t("Back to the map")`, or `tn("{n} airport", "{n} ai
 count, with `const { t, tn } = useI18n()` in a component. Make each sentence one message with
 `{placeholders}`, never several pieces glued together, so a language can reorder it. A link inside
 a sentence uses `rich()` from `src/i18n/rich.tsx`. Airport, airline, and city names are not
-translated, and neither are the problem messages the scraper writes.
+translated, and neither are the problem messages the scraper writes. In headings and answers, translated pages name
+an airport by its city ("Aeropuerto de Reno", from `airportName` in `src/i18n/pageText.js`) rather
+than by its English Wikipedia name.
 
 ```bash
 npm run i18n   # adds new messages to every catalog, empty
@@ -170,7 +216,10 @@ To add a language, add it to `LOCALES`, `LOCALE_NAMES`, and `LOCALE_TAGS` in `tr
 `Locale` in `translate.d.ts`, and to `CATALOGS` in `I18nProvider.tsx`. Then run `npm run i18n` and
 translate the new catalog. The build writes its pages, sitemap entries, and rewrite rules.
 
-`/docs` and the 404 page stay in English.
+`/docs` (`public/docs.html`: Swagger UI under a static introduction and a `Dataset` entry) and
+the 404 page stay in English. `/errors` is written in every language but indexed only in
+English, the language Wikipedia editors search in. Every page's `og:image:alt` describes the one
+shared social image.
 
 ## Selecting airports and airlines
 

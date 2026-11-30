@@ -9,7 +9,7 @@ airline and destination tables. Live at [flightatlas.io](https://flightatlas.io)
 
 | Part | Service | Folder |
 | --- | --- | --- |
-| Scraper | Python, run locally each month | [`ecs/`](ecs/README.md) |
+| Scraper | Python on ECS Fargate, run monthly by EventBridge | [`ecs/`](ecs/README.md) |
 | Storage | S3: four JSON files per month | |
 | API | API Gateway, Lambda | [`lambda/`](lambda/README.md) |
 | Frontend | React, TypeScript, and OpenLayers on Cloudflare Pages | [`app/`](app/README.md) |
@@ -17,17 +17,19 @@ airline and destination tables. Live at [flightatlas.io](https://flightatlas.io)
 
 How data moves:
 
-1. `make scrape` reads Wikipedia and writes the month's `airports.json`, `airlines.json`, `routes.json` and `problems.json` to `s3://<bucket>/YYYY/MM/`, then rewrites the month list in `snapshots.json`.
+1. The scraper reads Wikipedia and writes the month's `airports.json`, `airlines.json`, `routes.json` and `problems.json` to `s3://<bucket>/YYYY/MM/`, then rewrites the month list in `snapshots.json`.
 2. The app calls `api.flightatlas.io`, where API Gateway invokes the Lambda.
 3. The Lambda picks the snapshot and returns its file from S3. Cloudflare caches the response.
 4. The app loads a month's airports and routes once and filters routes by airport or airline in the browser. To compare months, it loads both and works out the new and lost routes in the browser too.
 
-The scraper is packaged for ECS with a monthly EventBridge schedule, but AWS blocks ECS task
-launches for this account, so it runs locally.
+An EventBridge rule starts the scraper as an ECS Fargate task on the first of each month. It can
+also run locally with `make scrape`.
 
 GitHub Actions runs on every push to `main`: it lints, tests, and builds the app and deploys it
 to Cloudflare Pages; runs ruff and pytest for the Lambda and the scraper; builds both
 container images, pushes them to ECR tagged with the commit SHA, and applies Terraform.
+At 06:00 UTC on the 1st of each month, after the scrape, it also rebuilds and deploys the app alone,
+so the static pages, sitemap and `llms.txt` pick up the new month without a push.
 
 ## API
 

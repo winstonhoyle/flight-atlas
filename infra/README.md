@@ -15,7 +15,7 @@ in the `flightatlas-terraform-state` S3 bucket with S3 native locking.
 | `api.tf` | API Gateway HTTP API, routes, throttling, custom domain, ACM certificate |
 | `dns.tf` | Route 53 zone and records, Cloudflare `www` and `api` records |
 | `edge.tf` | Cloudflare SSL mode, `www` redirect, API rate limit and cache rules |
-| `alerts.tf` | SNS email topic, API 5xx and Lambda error alarms, monthly budget |
+| `alerts.tf` | SNS email topic, API 5xx, Lambda error and scraper launch alarms, monthly budget |
 | `iam.tf` | Roles and policies for ECS, the Lambda, and EventBridge |
 
 Cloudflare Pages itself is not in Terraform; CI deploys the app to it.
@@ -86,9 +86,8 @@ The ECR lifecycle policy keeps the five newest `lambda-*` and `ecs-*` images.
 ## The scraper task
 
 The ECS service runs at `desired_count = 0`, and the EventBridge rule starts the task on the
-first of each month. AWS blocks ECS task launches for this account (`RunTask` returns
-`BlockedException`), so those runs fail and the scraper runs locally instead; see
-[ecs/README.md](../ecs/README.md).
+first of each month at 00:00 UTC. Its log goes to the `/ecs/flights-scraper` CloudWatch group
+(kept 30 days). To run it by hand, see [ecs/README.md](../ecs/README.md#monthly-refresh).
 
 ## DNS
 
@@ -116,9 +115,10 @@ emails a confirmation link for the SNS subscription; alarms arrive only once it'
 
 - `flight-atlas-api-5xx`: 3 or more `5xx` responses in 5 minutes.
 - `flight-atlas-lambda-errors`: the Lambda crashed, timed out, or couldn't start (a deleted image shows up here).
+- `flight-atlas-scraper-launch`: EventBridge couldn't start the monthly scraper task (a blocked `RunTask` shows up here). It doesn't catch a task that starts and then fails; check the `/ecs/flights-scraper` log for that.
 - `flight-atlas-monthly`: actual spend passes 80% of `monthly_budget_usd` (default 10), or the forecast passes 100%.
 
-Each alarm also emails when it returns to OK.
+The API and Lambda alarms also email when they return to OK.
 
 ## Recovering a Lambda whose image was deleted
 

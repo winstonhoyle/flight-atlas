@@ -4,6 +4,9 @@ on:
   push:
     branches: [ main ]
   workflow_dispatch:
+  # Rebuilds the static pages after the monthly scrape (00:00 UTC on the 1st); site only.
+  schedule:
+    - cron: "0 6 1 * *"
 
 env:
   AWS_REGION: ${{ secrets.AWS_REGION }}
@@ -48,6 +51,7 @@ jobs:
           command: pages deploy app/dist --project-name=flight-atlas --branch=main
 
   check-python:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     name: Check Lambda and scraper (ruff, pytest)
 
@@ -75,6 +79,7 @@ jobs:
           (cd ecs && python -m pytest -q)
 
   deploy-aws:
+    if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04
     name: Deploy Backend (Lambda, ECS, Terraform)
     needs: [deploy-cloudflare, check-python]

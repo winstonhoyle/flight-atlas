@@ -50,7 +50,15 @@ import type {
 import { distanceMiles, greatCircle } from "@/utils/geo";
 import { airlineAnchor, errorsUrl } from "@/utils/problems";
 import { changedAirports, changeProblems, routeChanges } from "@/utils/routeChanges";
-import { EMPTY_SELECTION, buildSelectionPath, type Selection } from "@/utils/selectionPath";
+import { fliesFromAbroad } from "@/i18n/pageText";
+import {
+  EMPTY_SELECTION,
+  buildSelectionPath,
+  selectionHeading,
+  selectionTitle,
+  type Selection,
+  type SelectionNames,
+} from "@/utils/selectionPath";
 
 const GEODESIC_MIN_MILES = 1000;
 const ARC_SEGMENTS = 32;
@@ -113,7 +121,8 @@ const airportAt = (map: OlMap, layer: Layer | null, pixel: Pixel, coordinate: Co
 const isUnreadable = (airport: Airport) => airport.properties.destinations === 0;
 
 export const MapComponent = () => {
-  const { t, tn, href } = useI18n();
+  const i18n = useI18n();
+  const { t, tn, href } = i18n;
   const [selectedAirport, setSelectedAirport] = useState<Airport | null>(null);
   const [selectedAirline, setSelectedAirline] = useState("");
   const [showLanguages, setShowLanguages] = useState(false);
@@ -304,15 +313,35 @@ export const MapComponent = () => {
 
   const findAirport = (iata: string) => airports.find((a) => a.properties.IATA === iata) ?? null;
 
+  const selection = {
+    airport: selectedAirport?.properties.IATA ?? "",
+    destination: destinationAirport?.properties.IATA ?? "",
+    airline: selectedAirline,
+  };
+  // From the month's data, not the compared routes, so the title matches the airport's own page.
+  const names = useMemo<SelectionNames>(() => {
+    const find = (iata?: string) =>
+      iata ? monthAirports.find((a) => a.properties.IATA === iata) : null;
+    const coords = Object.fromEntries(
+      monthAirports.map((a) => [a.properties.IATA, a.geometry.coordinates]),
+    );
+    return {
+      airport: find(selectedAirport?.properties.IATA),
+      destination: find(destinationAirport?.properties.IATA),
+      airlineName: airlines[selectedAirline],
+      airlineAbroad:
+        !!selectedAirline &&
+        fliesFromAbroad(
+          (monthRows ?? []).filter(([code]) => code === selectedAirline),
+          coords,
+        ),
+    };
+  }, [selectedAirport, destinationAirport, selectedAirline, monthAirports, monthRows, airlines]);
+
   useSelectionUrl({
     ready: airports.length > 0 && Object.keys(airlines).length > 0,
-    selection: {
-      airport: selectedAirport?.properties.IATA ?? "",
-      destination: destinationAirport?.properties.IATA ?? "",
-      airline: selectedAirline,
-    },
-    airlineName: airlines[selectedAirline],
-    airportCity: selectedAirport?.properties.City || selectedAirport?.properties.Name,
+    selection,
+    title: selectionTitle(i18n, selection, names),
     resolve: ({ airport, destination, airline }) => {
       if (airport && !findAirport(airport)) {
         setUnmapped(airport);
@@ -559,6 +588,7 @@ export const MapComponent = () => {
       {!changed && <Legend />}
 
       <OverlayPanel
+        heading={selectionHeading(i18n, selection, names)}
         airports={airports}
         selectedAirport={selectedAirport}
         setSelectedAirport={setSelectedAirport}
