@@ -3,6 +3,7 @@ from pathlib import Path
 import pytest
 
 from wiki_parse import (
+    clean_city,
     clean_text,
     find_destination_rows,
     parse_airline_code,
@@ -114,6 +115,20 @@ def test_mexico_list_keeps_civil_airports_with_an_iata_code():
         ("MEX", "MMMX", "Mexico_City_International_Airport"),
     ]
     assert (airports[0].city, airports[0].faa, airports[0].role, airports[0].enplanements) == ("Acapulco", "", "", None)
+
+
+@pytest.mark.parametrize(
+    ("cell", "city"),
+    [
+        ("Buenos Aires metropolitan area", "Buenos Aires"),
+        ("Brasília – Lago Sul", "Brasília"),
+        ("São Paulo / Guarulhos", "São Paulo / Guarulhos"),
+        ("Wilkes-Barre / Scranton", "Wilkes-Barre / Scranton"),
+        ("Winston-Salem", "Winston-Salem"),
+    ],
+)
+def test_clean_city_drops_districts_and_metropolitan_area(cell, city):
+    assert clean_city(cell) == city
 
 
 def test_canada_list_reads_both_tables_and_skips_list_links():

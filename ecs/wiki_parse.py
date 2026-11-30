@@ -223,6 +223,12 @@ _LIST_COLUMNS = {
 _LIST_END_SECTIONS = {"Military only airports", "Defunct airports"}
 
 
+def clean_city(text: str) -> str:
+    """The city a list names, without a district after a dash or a trailing "metropolitan area"."""
+    city = re.split(r"\s+[–—-]\s+", text)[0]
+    return re.sub(r"\s+metropolitan area$", "", city, flags=re.IGNORECASE)
+
+
 def parse_airport_list(soup: BeautifulSoup) -> list[ListedAirport]:
     """Rows with an IATA code and an airport link, from every wikitable with an IATA column."""
     tables = []
@@ -256,7 +262,7 @@ def parse_airport_list(soup: BeautifulSoup) -> list[ListedAirport]:
             count = text.get("enplanements", "").replace(",", "")
             airports.append(
                 ListedAirport(
-                    city=text.get("city", ""),
+                    city=clean_city(text.get("city", "")),
                     faa=text.get("faa", ""),
                     iata=text["iata"],
                     icao=text.get("icao", ""),

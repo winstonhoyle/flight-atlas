@@ -10,7 +10,7 @@ Central American, Caribbean and South American countries and territories in
 
 | File | Contents |
 | --- | --- |
-| `airports.json` | GeoJSON points: listed airports plus the overseas and remote airports they fly to, with destination counts |
+| `airports.json` | GeoJSON points: listed airports plus the overseas and remote airports they fly to, with destination counts. `City` is the list page's city column, without a district after a dash or a trailing "metropolitan area" (`clean_city`); the site uses it in page titles |
 | `airlines.json` | Airline code to name |
 | `routes.json` | `[src_airport, dst_airport, [airline_codes]]`, one row per direction; a code ends in `:s`, `:c` or `:sc` for seasonal, charter or seasonal charter service |
 | `problems.json` | Wikipedia pages it couldn't fully read, by the airport and airline they affect; shown at [flightatlas.io/errors](https://flightatlas.io/errors) |
