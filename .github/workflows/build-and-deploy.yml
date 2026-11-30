@@ -50,6 +50,11 @@ jobs:
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           command: pages deploy app/dist --project-name=flight-atlas --branch=main
 
+      - name: Tell search engines about changed pages (IndexNow)
+        if: github.ref == 'refs/heads/main'
+        working-directory: app
+        run: node scripts/indexnow.js
+
   check-python:
     if: github.event_name != 'schedule'
     runs-on: ubuntu-24.04

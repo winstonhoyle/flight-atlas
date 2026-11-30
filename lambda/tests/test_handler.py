@@ -75,6 +75,12 @@ def test_errors(fake, path, params, status, message):
     assert headers["Cache-Control"] == "no-store"
 
 
+def test_responses_keep_the_json_out_of_search_results(fake):
+    for path in ("/airports", "/nowhere"):
+        _, _, headers = call(path)
+        assert headers["X-Robots-Tag"] == "noindex"
+
+
 def test_unexpected_failures_hide_the_details(fake, monkeypatch, caplog):
     monkeypatch.setattr(fake, "get_object", lambda **_: (_ for _ in ()).throw(RuntimeError("secret detail")))
     status, body, _ = call("/airports")

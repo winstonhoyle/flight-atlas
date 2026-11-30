@@ -11,11 +11,18 @@ CACHE_OK = "public, max-age=3600, stale-while-revalidate=86400"
 CACHE_FOREVER = "public, max-age=31536000, immutable"
 CACHE_NONE = "no-store"
 
+NOT_INDEXED = {"X-Robots-Tag": "noindex"}
+
 
 def raw_response(status_code: int, body: str, cache_control: str) -> dict:
     return {
         "statusCode": status_code,
-        "headers": {"Content-Type": "application/json", "Cache-Control": cache_control, **CORS_HEADERS},
+        "headers": {
+            "Content-Type": "application/json",
+            "Cache-Control": cache_control,
+            **CORS_HEADERS,
+            **NOT_INDEXED,
+        },
         "body": body,
     }
 

@@ -3,6 +3,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_LOCALE, LOCALES, translator } from "../src/i18n/translate.js";
 import { routeChanges } from "../src/utils/routeDiff.js";
+import { INDEXNOW_KEY } from "./indexnow.js";
 import {
   aboutPage,
   busiestRoutes,
@@ -227,6 +228,7 @@ const main = async () => {
     sitemapXml(entries, data?.lastmod ?? new Date().toISOString().slice(0, 10)),
   );
   fs.writeFileSync(path.join(DIST, "llms.txt"), llmsTxt(data?.stats));
+  fs.writeFileSync(path.join(DIST, `${INDEXNOW_KEY}.txt`), INDEXNOW_KEY);
   const urls = entries.reduce((n, e) => n + (e.locales ?? LOCALES).length, 0);
   console.log(
     `pages: ${count + 1} pages in ${LOCALES.length} languages (${english.length - indexed.length} noindex in each) and a sitemap of ${urls} URLs`,

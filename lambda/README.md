@@ -19,6 +19,11 @@ The newest snapshot is served with `Cache-Control: public, max-age=3600`, since 
 rewrites it. A past snapshot requested by `year` and `month` never changes and gets
 `max-age=31536000, immutable`. Errors carry `no-store`.
 
+Every response also carries `X-Robots-Tag: noindex`. Search engines and AI crawlers can still fetch
+the JSON, which they need to render the map's pages, but they don't list or cite it, so answers link
+to flightatlas.io pages instead. Don't block the API in a `robots.txt`: crawlers would then render
+the pages without their data.
+
 ## Layout
 
 | Module | Job |
@@ -26,7 +31,7 @@ rewrites it. A past snapshot requested by `year` and `month` never changes and g
 | `flight_atlas_api/handler.py` | Entry point: dispatches by path, maps errors to responses |
 | `flight_atlas_api/params.py` | Validates `airport`, `airline_code`, `year`, `month` |
 | `flight_atlas_api/snapshots.py` | Reads `snapshots.json` (cached 10 minutes) and picks one |
-| `flight_atlas_api/responses.py` | JSON responses, CORS and `Cache-Control` headers |
+| `flight_atlas_api/responses.py` | JSON responses, CORS, `Cache-Control` and `X-Robots-Tag` headers |
 | `flight_atlas_api/config.py`, `aws.py` | Bucket name from env, S3 client created on first use |
 | `tests/` | pytest, with an in-memory stand-in for S3 |
 | `events/` | Sample API Gateway events for local runs |

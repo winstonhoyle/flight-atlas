@@ -29,7 +29,10 @@ GitHub Actions runs on every push to `main`: it lints, tests, and builds the app
 to Cloudflare Pages; runs ruff and pytest for the Lambda and the scraper; builds both
 container images, pushes them to ECR tagged with the commit SHA, and applies Terraform.
 At 06:00 UTC on the 1st of each month, after the scrape, it also rebuilds and deploys the app alone,
-so the static pages, sitemap and `llms.txt` pick up the new month without a push.
+so the static pages, sitemap and `llms.txt` pick up the new month without a push. After each deploy
+it sends the sitemap's URLs to IndexNow. How the site is set up for search engines and AI
+assistants, and what is configured in Cloudflare, Bing and Google, is in
+[app/README.md](app/README.md#search-engines-and-ai-assistants).
 
 ## API
 

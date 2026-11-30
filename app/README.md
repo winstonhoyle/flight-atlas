@@ -184,6 +184,44 @@ Also request a built file, such as `/assets/index-….js`: it must come back as 
 not `text/html`. The `/assets/*` rule in `_redirects` is what keeps the two-segment rules from
 answering it with the app, which leaves the map blank.
 
+## Search engines and AI assistants
+
+The site is built to be found in search and quoted by AI assistants, and later to carry booking
+links. What runs by itself:
+
+| What                                                                        | Where                                                          | When                     |
+| --------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ |
+| Static pages, `sitemap.xml`, `llms.txt`                                     | `scripts/build-pages.js`                                       | Every build              |
+| IndexNow submission of every sitemap URL (Bing, Yandex, Naver, Seznam, Yep) | `scripts/indexnow.js`, the CI step after the Cloudflare deploy | Every deploy from `main` |
+| Rebuild with the new month's data                                           | The `schedule` in `.github/workflows/build-and-deploy.yml`     | 06:00 UTC on the 1st     |
+| `X-Robots-Tag: noindex` on the API's JSON                                   | `lambda/flight_atlas_api/responses.py`                         | Every API response       |
+
+IndexNow sends up to 10,000 URLs a request and reads the sitemap, so new page types are submitted
+once they are in it. The build writes `dist/<INDEXNOW_KEY>.txt`; IndexNow reads that file to confirm
+the site sent the URLs. The key is public by design and only allows submitting flightatlas.io URLs.
+A failed submission logs a warning and doesn't fail the deploy. Google doesn't use IndexNow and
+reads the sitemap instead.
+
+Set outside the repo, in dashboards:
+
+- Cloudflare, AI Crawl Control: search crawlers and agents are allowed. Training crawlers
+  (GPTBot, Amazonbot, Meta-ExternalAgent, and possibly PerplexityBot) are blocked by the
+  "Training" policy, which overrides the per-crawler switches. Bytespider is kept blocked.
+- Cloudflare, Crawler Hints: on. It mostly reports static files, which is why IndexNow also runs
+  from CI.
+- Google Search Console and Bing Webmaster Tools both have the sitemap. Bing's AI Performance
+  report shows citations in Copilot answers.
+
+Rules to keep:
+
+- Don't block crawlers from `api.flightatlas.io` with `robots.txt`; the pages need the API to render.
+- Keep the page wording in `src/i18n/pageText.js`, so the static pages and the app agree.
+- Release page types that add many URLs in batches: raise `MIN_INDEXED_DESTINATIONS` (3, to go to
+  1. and `ROUTE_PAGES` (0, to go to 1000) in `scripts/pages.js` one at a time, three to four weeks
+     apart, and check Search Console's "Crawled, currently not indexed" count after each.
+- Booking or affiliate links, when added, take `rel="sponsored"`, the site says it earns a
+  commission, and the route data stays the main content of the page.
+
 ## Languages
 
 The site is in English, Latin American Spanish, Canadian French, and Brazilian Portuguese. English
