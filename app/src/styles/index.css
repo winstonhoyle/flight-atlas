@@ -386,6 +386,67 @@ body {
   background: var(--fa-color-surface-muted);
 }
 
+/* Beside numbers, the names stay in view while the table scrolls. */
+.blog :is(th, td):first-child:has(+ [align="right"]) {
+  position: sticky;
+  z-index: 1;
+  left: 0;
+  white-space: nowrap;
+}
+
+.blog td:first-child:has(+ [align="right"]) {
+  background: var(--fa-color-surface);
+}
+
+.blog tr:hover td:first-child:has(+ [align="right"]) {
+  background: var(--fa-color-primary-tint);
+}
+
+.blog th:has(button) {
+  padding: 0;
+}
+
+.blog th button {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-1);
+  width: 100%;
+  min-height: var(--fa-target-min);
+  padding: var(--fa-space-1) var(--fa-space-2);
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: inherit;
+  cursor: pointer;
+}
+
+.blog th[align="right"] button {
+  justify-content: flex-end;
+}
+
+/* The arrow: both ways until the column is sorted. */
+.blog th button::after {
+  flex: none;
+  width: 0.5em;
+  height: 0.75em;
+  background: currentcolor;
+  clip-path: polygon(50% 0, 100% 40%, 0 40%, 0 60%, 100% 60%, 50% 100%, 0 60%, 0 40%);
+  content: "";
+}
+
+.blog th[aria-sort="ascending"] button::after {
+  clip-path: polygon(50% 0, 100% 60%, 0 60%);
+}
+
+.blog th[aria-sort="descending"] button::after {
+  clip-path: polygon(0 40%, 100% 40%, 50% 100%);
+}
+
+.blog tbody tr:hover {
+  background: var(--fa-color-primary-tint);
+}
+
 .blog :is(th, td)[align="right"] {
   text-align: right;
 }

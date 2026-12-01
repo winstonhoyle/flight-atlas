@@ -191,6 +191,8 @@ Table: The caption of the table below
   `?from=…&to=…&show=…` only for everything an airline or airport added or lost. The
   build checks that each link within the site shows something in the data for its months, and that a
   published article links to no draft (`isLive`). It can't check them with the API down.
+- Titles are put in title case. Tables can be sorted by their headers: the build copies `scripts/sortTables.js` to
+  `dist/sort-tables.js`, which only article pages load.
 - Raw HTML is shown as text. Images and links that aren't `http(s)` are errors. A table needs its
   `Table:` line.
 

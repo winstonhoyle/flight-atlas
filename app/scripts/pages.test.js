@@ -762,7 +762,7 @@ describe("blog", () => {
   it("writes an article in English only, without the app, dated and sourced", () => {
     const html = renderPage(TEMPLATE, articlePage(article, names, airlines));
     expect(html).toContain(
-      "<title>Norse's Routes &amp; Who Flies Them &lt;now&gt; | Flight Atlas</title>",
+      "<title>Norse's routes &amp; who flies them &lt;now&gt; | Flight Atlas</title>",
     );
     expect(html).toContain("<h1>Norse's routes &amp; who flies them &lt;now&gt;</h1>");
     expect(html.match(/<h1>/g)).toHaveLength(1);
@@ -772,7 +772,9 @@ describe("blog", () => {
     expect(html).toContain('<a href="https://example.com/a?b=1&amp;c=2">');
     expect(html).toContain('<a href="/airline/N0">Norse</a>');
     expect(html).toContain('<a href="/ATL">');
-    expect(html).not.toContain('<script type="module"');
+    expect(html.match(/<script type="module"[^>]*>/g)).toEqual([
+      '<script type="module" src="/sort-tables.js">',
+    ]);
     expect(html).not.toMatch(/hreflang="es|href="\/es\/|noindex/);
     expect(html).toContain('property="og:type" content="article"');
     expect(html).toContain('property="article:modified_time" content="2026-12-03"');

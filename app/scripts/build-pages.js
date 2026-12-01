@@ -200,6 +200,10 @@ const main = async () => {
   );
   const published = articles.filter((a) => !a.draft);
   if (articles.length) write(path.join(DIST, "blog", "rss.xml"), rssXml(published));
+  if (articles.length) {
+    const script = fileURLToPath(new URL("sortTables.js", import.meta.url));
+    fs.copyFileSync(script, path.join(DIST, "sort-tables.js"));
+  }
   write(path.join(DIST, "news-sitemap.xml"), newsXml(published));
   fs.writeFileSync(path.join(DIST, "_redirects"), redirectRules(LOCALES, data?.routePages));
 

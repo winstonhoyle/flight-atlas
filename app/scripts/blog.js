@@ -6,7 +6,7 @@ import { Marked, Renderer } from "marked";
 import { SITE_URL } from "../src/i18n/translate.js";
 import { monthKey } from "../src/utils/monthLinks.js";
 import { mapBlock, rowsShown } from "./mapBlock.js";
-import { escapeHtml } from "./pages.js";
+import { escapeHtml, titleCase } from "./pages.js";
 
 export const BLOG_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -201,7 +201,8 @@ const readArticle = (slug, month, { fields, body }, known, drawMap) => {
     }
   }
   const { html, questions, links } = renderMarkdown(body, drawMap);
-  return { ...fields, slug, updated, airlines, airports, sources, html, questions, links };
+  const title = titleCase(fields.title);
+  return { ...fields, title, slug, updated, airlines, airports, sources, html, questions, links };
 };
 
 const markdownFiles = (dir) =>

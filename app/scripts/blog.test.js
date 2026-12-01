@@ -88,7 +88,11 @@ describe("loadBlog", () => {
     save("2026/12/newer.md", file());
     const articles = loadBlog(dir, KNOWN);
     expect(articles.map((a) => a.slug)).toEqual(["newer", "older"]);
-    expect(articles[0]).toMatchObject({ updated: "2026-12-01", html: "<p>Text.</p>\n" });
+    expect(articles[0]).toMatchObject({
+      title: "Norse: Its Routes",
+      updated: "2026-12-01",
+      html: "<p>Text.</p>\n",
+    });
   });
 
   it("leaves drafts out unless asked for", () => {

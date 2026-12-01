@@ -32,7 +32,7 @@ Each component is three flat files in its feature folder: `Name.tsx`, `Name.modu
 | `app/src/components/atlas/` | The map page: `MapComponent`, `OverlayPanel`, `MonthControls`, `ChangedAirports`, `RouteInfo`, `Legend`, `ListDialog`, `WelcomeDialog` |
 | `app/src/icons/` | Inline SVG icons |
 | `app/src/i18n/` | The languages, `translator()`, and the catalogs in `locales/*.json`. See [Languages](#languages) |
-| `app/scripts/` | What the build writes around the app: `pages.js` (pages and articles), `blog.js` (reads the articles), `mapBlock.js` and `mapSvg.js` (their maps) |
+| `app/scripts/` | What the build writes around the app: `pages.js` (pages and articles), `blog.js` (reads the articles), `mapBlock.js` and `mapSvg.js` (their maps), `sortTables.js` (their tables, in the browser) |
 | `content/blog/` | The articles, in Markdown. See [Articles](#articles) |
 | `app/src/styles/` | `tokens.css` (every value), `tokens.ts` (reads them from JS), `index.css` (base styles) |
 
@@ -251,9 +251,13 @@ share buttons, pull quotes or motion.
   and the whole card is the title's link. Three to a row, one on a phone.
 - An article is one centered column of `md` text, at most `--fa-measure` wide, with `xl` H2s, then
   sources, the airlines and airports it names, and up to three other articles as cards.
-- The title and headings are in sentence case; the page's `<title>` is in title case.
+- An article's title is in title case everywhere it shows (`titleCase`), so write it either way. Headings, captions
+  and column names are in sentence case.
 - A table has a border, a caption, column headers on `--fa-color-surface-muted`, row lines and no
   stripes. Numbers are right-aligned (`---:`) and tabular. A wide one scrolls in its own focusable box.
+  Its headers are buttons that sort it (`sortTables.js`): the first press shows the largest number, or A first, and an
+  arrow shows the direction. Without JavaScript it is a plain table.
+  Names beside numbers stay in view while it scrolls. The row under the pointer is `--fa-color-primary-tint`.
 - A map (the `.map` rules) has land in `--fa-color-border`, decoration at 1.3:1 and on a white sea. Country borders
   are 1px `--fa-map-border`, solid and behind the routes; there are no state borders or country names. Routes and dots are `--fa-map-route-highlight`, and codes are `3xs` in
   `--fa-color-text` with a white outline. The SVG has classes and no colors of its own.

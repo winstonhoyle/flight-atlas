@@ -1041,8 +1041,8 @@ const directoryPage = (i18n, route, heading, description, summary, body, fields 
 
 const SMALL_WORDS = /^(a|an|and|as|at|but|by|for|from|in|no|nor|of|on|or|per|the|to|vs|with)$/;
 
-/** "Norse's Routes, and Who Still Flies Them", for search results; the H1 stays in sentence case. */
-const titleCase = (text) =>
+/** "Norse's Routes, and Who Still Flies Them". */
+export const titleCase = (text) =>
   text
     .split(" ")
     .map((word, i) =>
@@ -1117,7 +1117,7 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
   const { title: heading, description, date, updated, author, sources } = article;
   const route = articleRoute(article);
   const url = `${SITE_URL}${route}`;
-  const title = branded(titleCase(heading));
+  const title = branded(heading);
   const locales = [DEFAULT_LOCALE];
   const related = [
     ...article.airlines.map((code) => airlineLink(code, airlines, i18n)),
@@ -1151,7 +1151,7 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
           ? `<h2>Sources</h2>${list(sources.map((source) => link(escapeHtml(source), source)))}`
           : "") +
         (related.length ? `<h2>Airlines and airports</h2>${list(related)}` : "") +
-        `</article>${others.length ? `<h2>More articles</h2>${articleCards(others.slice(0, 3))}` : ""}`,
+        `</article><script type="module" src="/sort-tables.js"></script>${others.length ? `<h2>More articles</h2>${articleCards(others.slice(0, 3))}` : ""}`,
     ),
     data: graph(
       i18n,
