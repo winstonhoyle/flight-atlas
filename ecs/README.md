@@ -50,15 +50,28 @@ The site shows the new snapshot within an hour: the Lambda rereads `snapshots.js
 minutes, and Cloudflare caches the newest month for an hour (see
 [lambda/README.md](../lambda/README.md#request-flow)).
 
-To scrape again on AWS, as the monthly schedule does, after CI has deployed the scraper:
+To scrape again on AWS, after CI has deployed the scraper. Fargate is blocked in us-west-1 (`BlockedException`,
+a vCPU quota of 0), so the task runs in us-west-2, in a cluster Terraform doesn't manage, and logs to us-west-1.
+Its task definition isn't updated by CI: register the deployed one there first, or it runs an old scraper.
 
 ```bash
-aws ecs run-task --region us-west-1 --cluster flights-cluster \
-  --task-definition flights-scraper --launch-type FARGATE \
-  --network-configuration "$(aws ecs describe-services --region us-west-1 \
-    --cluster flights-cluster --services flight-atlas-service \
-    --query 'services[0].networkConfiguration' --output json)"
-aws logs tail /ecs/flights-scraper --region us-west-1 --follow
+export AWS_PAGER=""
+aws ecs describe-task-definition --region us-west-1 --task-definition flights-scraper \
+  --query taskDefinition --output json | .venv/bin/python -c '
+import json, sys
+keep = ("family", "taskRoleArn", "executionRoleArn", "networkMode", "containerDefinitions",
+        "requiresCompatibilities", "cpu", "memory")
+d = json.load(sys.stdin)
+print(json.dumps({k: d[k] for k in keep}))' > /tmp/flights-task.json
+aws ecs register-task-definition --region us-west-2 --cli-input-json file:///tmp/flights-task.json \
+  --query 'taskDefinition.[taskDefinitionArn,containerDefinitions[0].image]' --output text
+SUBNETS=$(aws ec2 describe-subnets --region us-west-2 --filters Name=default-for-az,Values=true \
+  --query 'join(`,`, Subnets[:2].SubnetId)' --output text)
+aws ecs run-task --region us-west-2 --cluster flights-cluster --task-definition flights-scraper \
+  --launch-type FARGATE \
+  --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],assignPublicIp=ENABLED}" \
+  --query '[tasks[0].taskArn,failures]' --output text
+aws logs tail /ecs/flights-scraper --region us-west-1 --since 5m --follow
 ```
 
 Run it before the month ends in UTC: it overwrites the current month. When it has finished, wait ten
