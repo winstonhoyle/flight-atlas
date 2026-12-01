@@ -25,6 +25,18 @@
   line-height: var(--fa-leading-tight);
 }
 
+.header a {
+  color: var(--fa-color-link);
+}
+
+.listButton {
+  padding: 0;
+  border: 0;
+  font-size: inherit;
+  font-weight: inherit;
+  text-decoration: underline;
+}
+
 .body {
   display: flex;
   flex-direction: column;
@@ -104,9 +116,9 @@
 
 @media (max-width: 40em) {
   .panel {
-    left: var(--fa-space-1);
-    right: var(--fa-space-1);
-    top: var(--fa-space-1);
+    left: var(--fa-space-105);
+    right: var(--fa-space-105);
+    top: var(--fa-space-105);
     width: auto;
     max-height: 60dvh;
   }

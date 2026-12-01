@@ -1,8 +1,9 @@
 import { tagOf } from "@/i18n/translate";
 import type { MonthOption } from "@/types";
 
-/** Orders months across years: a later month has a larger index. */
-export const monthIndex = (m: MonthOption) => m.year * 12 + Number(m.month);
+import { monthIndex } from "./monthLinks";
+
+export { monthIndex };
 
 /** "Sep 2026", for pickers too narrow for "September 2026". */
 export const shortLabel = (m: MonthOption) =>

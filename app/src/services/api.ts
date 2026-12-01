@@ -1,31 +1,35 @@
 import { monthLabel } from "@/i18n/pageText";
 import { tagOf } from "@/i18n/translate";
-import { isService } from "@/utils/service";
+import { snapshotParams } from "@/utils/monthLinks";
+import type { MonthlyChanges } from "@/utils/routeDiff";
+import { legsOf } from "@/utils/routeRows";
 import type { Airlines, Airport, MonthOption, Problem, RoutePair, RouteRow } from "@/types";
 
 export const API_BASE = import.meta.env.VITE_API_BASE || "https://api.flightatlas.io";
 
-/** No snapshot asks the API for the newest one. */
-export const snapshotParams = (snapshot: MonthOption | null): URLSearchParams =>
-  new URLSearchParams(snapshot ? { year: String(snapshot.year), month: snapshot.month } : {});
+export { snapshotParams };
 
 const withQuery = (path: string, params: URLSearchParams) => {
   const query = params.toString();
   return query ? `${path}?${query}` : path;
 };
 
-const fetchJSON = async <T>(
-  endpoint: string,
+const fetchURL = async <T>(
+  url: string,
   isValid: (data: unknown) => data is T,
   ifMissing?: T,
 ): Promise<T> => {
-  const res = await fetch(`${API_BASE}${endpoint}`);
+  const res = await fetch(url);
+  const endpoint = url.replace(API_BASE, "");
   if (res.status === 404 && ifMissing !== undefined) return ifMissing;
   if (!res.ok) throw new Error(`HTTP error ${res.status} on ${endpoint}`);
   const data: unknown = await res.json();
   if (!isValid(data)) throw new Error(`Unexpected response from ${endpoint}`);
   return data;
 };
+
+const fetchJSON = <T>(endpoint: string, isValid: (data: unknown) => data is T, ifMissing?: T) =>
+  fetchURL(`${API_BASE}${endpoint}`, isValid, ifMissing);
 
 const isObject = (data: unknown): data is Record<string, unknown> =>
   typeof data === "object" && data !== null && !Array.isArray(data);
@@ -56,8 +60,8 @@ const isMonthRows = (data: unknown): data is { month: string; year: string }[] =
   Array.isArray(data) &&
   data.every((d) => isObject(d) && typeof d.month === "string" && typeof d.year === "string");
 
-export const fetchAirlines = async (): Promise<Airlines> => {
-  const data = await fetchJSON("/airlines", isAirlines);
+export const fetchAirlines = async (snapshot: MonthOption | null): Promise<Airlines> => {
+  const data = await fetchJSON(snapshotPath("/airlines", snapshot), isAirlines);
 
   const cleaned: Airlines = {};
   for (const [code, name] of Object.entries(data)) {
@@ -65,15 +69,6 @@ export const fetchAirlines = async (): Promise<Airlines> => {
   }
   return cleaned;
 };
-
-/** A row per airline. A code's `:s`, `:c` or `:sc` marker becomes the row's service. */
-export const legsOf = (pairs: RoutePair[]): RouteRow[] =>
-  pairs.flatMap(([src, dst, codes]) =>
-    codes.map((code): RouteRow => {
-      const [airline, marker] = code.split(":");
-      return isService(marker) ? [airline, src, dst, marker] : [airline, src, dst];
-    }),
-  );
 
 const snapshotPath = (path: string, snapshot: MonthOption | null) =>
   withQuery(path, snapshotParams(snapshot));
@@ -89,6 +84,29 @@ export const fetchRoutes = async (snapshot: MonthOption | null): Promise<RouteRo
 // Months scraped before problems.json existed have none.
 export const fetchProblems = (snapshot: MonthOption | null): Promise<Problem[]> =>
   fetchJSON(snapshotPath("/problems", snapshot), isProblems, []);
+
+const isRouteRows = (data: unknown): data is RouteRow[] =>
+  Array.isArray(data) &&
+  data.every(
+    (r) => Array.isArray(r) && r.slice(0, 3).filter((v) => typeof v === "string").length === 3,
+  );
+
+type ChangesFile = { from: string; to: string } & Pick<
+  MonthlyChanges,
+  "added" | "lost" | "unreadable"
+>;
+
+const isChanges = (data: unknown): data is ChangesFile =>
+  isObject(data) &&
+  typeof data.from === "string" &&
+  isRouteRows(data.added) &&
+  isRouteRows(data.lost) &&
+  Array.isArray(data.unreadable) &&
+  isRouteRows(data.unreadable.map((item: unknown) => isObject(item) && item.row));
+
+/** A month's confirmed changes, which the site's build writes next to the app. */
+export const fetchChanges = (month: string): Promise<ChangesFile> =>
+  fetchURL(`/data/changes/${month}.json`, isChanges);
 
 export const fetchMonths = async (): Promise<MonthOption[]> => {
   const data = await fetchJSON("/available_months", isMonthRows);

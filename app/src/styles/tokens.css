@@ -26,6 +26,7 @@
   --uswds-blue-5: #eff6fb;
   --uswds-blue-60v: #005ea2;
   --uswds-blue-warm-70v: #1a4480;
+  --uswds-blue-warm-80v: #162e51;
   --uswds-blue-40v: #2491ff;
   --uswds-red-60v: #b50909;
 
@@ -51,6 +52,9 @@
   --fa-color-border: var(--uswds-gray-cool-10);
   --fa-color-text: var(--uswds-gray-90);
   --fa-color-text-muted: var(--uswds-gray-cool-60);
+  --fa-color-hero: var(--uswds-blue-warm-80v);
+  --fa-color-on-hero: var(--uswds-white);
+  --fa-color-on-hero-muted: var(--uswds-gray-cool-10);
   --fa-color-scrim: rgb(27 27 27 / 50%);
 
   /* Roles: interactive */
@@ -72,6 +76,7 @@
   --fa-map-destinations-4: var(--map-light-green);
   --fa-map-destinations-5: var(--map-green);
   --fa-map-unreadable: var(--map-gray);
+  --fa-map-border: var(--map-gray);
 
   /* Type */
   --fa-font-sans: "Public Sans", system-ui, sans-serif;
@@ -81,7 +86,10 @@
   --fa-font-size-2xs: 0.875rem;
   --fa-font-size-xs: 0.9375rem;
   --fa-font-size-sm: 1rem;
+  --fa-font-size-md: 1.0625rem;
   --fa-font-size-lg: 1.375rem;
+  --fa-font-size-xl: 1.625rem;
+  --fa-font-size-2xl: clamp(2rem, 4.5vw, 3.25rem);
 
   --fa-font-weight-regular: 400;
   --fa-font-weight-semibold: 600;
@@ -90,12 +98,21 @@
   --fa-leading-tight: 1.2;
   --fa-leading-body: 1.5;
 
+  --fa-measure: 68ch;
+  --fa-page-width: 74rem;
+  --fa-card-width: 18rem;
+  --fa-art-width: 30rem;
+  --fa-article-map-width: 640px;
+
   /* Spacing: USWDS units */
+  --fa-space-2px: 0.125rem;
   --fa-space-05: 0.25rem;
   --fa-space-1: 0.5rem;
   --fa-space-105: 0.75rem;
   --fa-space-2: 1rem;
   --fa-space-3: 1.5rem;
+  --fa-space-5: 2.5rem;
+  --fa-space-9: clamp(3rem, 7vw, 5rem);
 
   /* Shape and elevation */
   --fa-radius-sm: 2px;

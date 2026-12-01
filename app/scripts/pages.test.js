@@ -1,24 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { translator } from "../src/i18n/translate.js";
 import {
+  ENGLISH,
   aboutPage,
   busiestRoutes,
   changesIndexPage,
   changesPage,
+  departedAirlinePage,
+  departedAirportPage,
   airlinePage,
   airlinesPage,
   airportPage,
   airportsPage,
+  articlePage,
+  blogPage,
   errorsPage,
   firstPerIata,
   homePage,
-  legsOf,
   llmsTxt,
   nearestAirports,
   rankingsPage,
   routePage,
   notFoundPage,
   renderPage,
+  newsXml,
+  rssXml,
   sitemapXml,
 } from "./pages.js";
 
@@ -26,6 +32,7 @@ const TEMPLATE = `<html lang="en"><head>
 <title>Flight Atlas</title>
 <meta name="description" content="Home" />
 <link rel="canonical" href="https://flightatlas.io/" />
+<meta property="og:type" content="website" />
 <meta property="og:title" content="Home" />
 <meta property="og:description" content="Home" />
 <meta property="og:url" content="https://flightatlas.io/" />
@@ -126,7 +133,7 @@ describe("page sections", () => {
     const html = renderPage(TEMPLATE, airportPage(ATL, ROUTES, NAMES, AIRLINES));
     const about = html.slice(html.indexOf('<div id="root">'));
 
-    expect(about).toMatch(/<\/div><section id="about"/);
+    expect(about).toMatch(/<\/div><div class="site" id="list"><section id="about"/);
     expect(about).toContain('<a href="/airline/DL">Delta Air Lines</a>: 2 destinations');
     expect(about).toContain('<a href="/airline/B6">JetBlue</a>: 1 destination');
     expect(about).toContain(
@@ -142,6 +149,27 @@ describe("page sections", () => {
     expect(html).toContain('<meta name="robots" content="noindex" />');
     expect(html).toContain("<h1>Page not found</h1>");
     expect(html).not.toContain('<script type="module"');
+  });
+
+  it("has the bar on every page but the map's, and the footer on both", () => {
+    const es = { ...translator({ Airports: "Aeropuertos", Map: "Mapa" }, "es"), blog: false };
+    const map = airportPage(ATL, ROUTES, NAMES, AIRLINES, es).section;
+    for (const text of [map, airportsPage([ATL], es).section, aboutPage(es).section]) {
+      expect(text.match(/<footer>/g)).toHaveLength(1);
+      expect(text).toContain('<a href="/es/about">');
+      expect(text).toMatch(/<a href="[^"]+" hreflang="en"/);
+      expect(text).not.toContain('href="/blog"');
+      expect(text.includes("<header>")).toBe(text !== map);
+    }
+    expect(aboutPage(es).section).toContain('<a href="/es/airports">Aeropuertos</a>');
+    expect(aboutPage({ ...ENGLISH, blog: true }).section.match(/href="\/blog"/g)).toHaveLength(2);
+  });
+
+  it("tells the app there is a blog only when there is one", () => {
+    const root = (i18n) =>
+      renderPage(TEMPLATE, homePage([ATL], i18n)).match(/<div id="root"[^>]*>/)[0];
+    expect(root({ ...ENGLISH, blog: true })).toBe('<div id="root" data-blog>');
+    expect(root(ENGLISH)).toBe('<div id="root">');
   });
 
   it("keeps airports with few destinations out of search", () => {
@@ -162,9 +190,8 @@ describe("page sections", () => {
     expect(html).not.toContain('<script type="module"');
     expect(html).toContain('<link rel="canonical" href="https://flightatlas.io/airports" />');
     expect(html.indexOf('href="/ATL"')).toBeLessThan(html.indexOf('href="/BOS"'));
-    expect(html).toContain(
-      '<div id="root"><section id="about" class="about"><h1>All airports</h1>',
-    );
+    expect(html).toContain('<div id="root"><div class="site"><header>');
+    expect(html).toContain('<main><section id="about" class="about"><h1>All airports</h1>');
   });
 
   it("adds the busiest airports to the home page and keeps its head", () => {
@@ -172,7 +199,7 @@ describe("page sections", () => {
     expect(html).toContain('<link rel="canonical" href="https://flightatlas.io/" />');
     expect(html).toContain("<title>Flight Atlas: direct flight route map of the Americas</title>");
     expect(html).toContain('<div id="root"><main><h1>Direct flight route map of the Americas</h1>');
-    expect(html).toContain('</div><section id="about"');
+    expect(html).toContain('<div class="site" id="list"><section id="about"');
     expect(html).toContain('<a href="/ATL">');
   });
 });
@@ -486,6 +513,39 @@ describe("route changes", () => {
     );
   });
 
+  it("labels seasonal routes and lists the ones a single airport lists", () => {
+    const { section } = changesPage(
+      {
+        ...CHANGES,
+        added: [["WN", "TUS", "DAL", "s"]],
+        waiting: [{ row: ["DL", "TUS", "DAL"], listedBy: "DAL", was: "listed", since: CHANGES.to }],
+      },
+      NAMES,
+      AIRLINES,
+    );
+    expect(section).toContain("(DAL)</a>, Seasonal");
+    expect(section).toContain("listed by DAL only, since December 2026");
+    expect(section).not.toContain("unreadable now");
+  });
+
+  it("lists routes a problem may hide apart from the lost ones, linking the problem", () => {
+    const { section, summary } = changesPage(
+      { ...CHANGES, unreadable: [{ row: ["DL", "TUS", "DAL"], airport: "TUS", change: "lost" }] },
+      NAMES,
+      AIRLINES,
+    );
+    expect(section).toContain("<h2>Listed before, unreadable now</h2>");
+    expect(section).toContain('<a href="/errors?year=2026&amp;month=12#TUS">problem at TUS</a>');
+    expect(summary).toContain("1 dropped route");
+    const before = changesPage(
+      { ...CHANGES, unreadable: [{ row: ["DL", "TUS", "DAL"], airport: "TUS", change: "added" }] },
+      NAMES,
+      AIRLINES,
+    );
+    expect(before.section).toContain("<h2>Listed now, unreadable before</h2>");
+    expect(before.section).toContain("/errors?year=2026&amp;month=11#TUS");
+  });
+
   it("adds nothing while there is only one month", () => {
     const { section, data } = airportPage(TUS, [["WN", "TUS", "DAL"]], NAMES, AIRLINES);
     expect(section).not.toContain("What changed");
@@ -601,6 +661,25 @@ describe("aboutPage", () => {
   });
 });
 
+describe("newsXml", () => {
+  const articles = ["2026-12-02", "2026-12-01", "2026-11-28", "2026-12-04"].map((date) => ({
+    slug: date,
+    date,
+    title: "A & <b>",
+  }));
+
+  it("has only the last two days' articles, escaped", () => {
+    const xml = newsXml(articles, Date.parse("2026-12-03T18:00:00Z"));
+    expect(xml.match(/blog\/[\d-]+/g)).toEqual(["blog/2026-12-02", "blog/2026-12-01"]);
+    expect(xml).toContain("<news:title>A &amp; &lt;b&gt;</news:title>");
+    expect(xml).toContain("<news:publication_date>2026-12-02<");
+  });
+
+  it("is a valid empty list between articles", () => {
+    expect(newsXml([])).toMatch(/<urlset[^>]+>\n<\/urlset>/);
+  });
+});
+
 describe("llmsTxt", () => {
   it("describes the site with the data's counts, and without them while the API is down", () => {
     const text = llmsTxt({ airports: 1200, airlines: 340, month: { year: 2026, month: 11 } });
@@ -612,11 +691,175 @@ describe("llmsTxt", () => {
   });
 });
 
-describe("legsOf", () => {
-  it("makes a row per airline and drops the seasonal or charter marker", () => {
-    expect(legsOf([["ATL", "BOS", ["DL", "AA:s"]]])).toEqual([
-      ["DL", "ATL", "BOS"],
-      ["AA", "ATL", "BOS"],
-    ]);
+describe("departed pages", () => {
+  const last = { year: 2026, month: 11, listed: [ATL] };
+  const month = { year: 2026, month: 12 };
+  const names = { ATL: "Atlanta", TFN: "Tenerife North", JFK: "Kennedy" };
+  const airlines = { N0: "Norse", DL: "Delta & Co" };
+
+  it("says when an airline was last listed and who still flies its routes", () => {
+    const rows = [
+      ["N0", "ATL", "JFK", "s"],
+      ["N0", "JFK", "ATL", "s"],
+      ["N0", "ATL", "TFN"],
+    ];
+    const page = departedAirlinePage(
+      "N0",
+      "Norse",
+      rows,
+      last,
+      [["DL", "JFK", "ATL"]],
+      month,
+      names,
+      airlines,
+    );
+    expect(page.path).toBe("airline/N0");
+    expect(page.noindex).toBe(false);
+    expect(page.section).toContain(
+      "Norse is no longer listed in the December 2026 data. It was last listed in November 2026.",
+    );
+    expect(page.section.match(/, Seasonal: still listed: Delta &amp; Co/g)).toHaveLength(1);
+    expect(page.section).toContain("no other airline listed");
+    expect(renderPage(TEMPLATE, page)).toContain('<div id="root" data-month="2026-11"><main>');
+    expect(renderPage(TEMPLATE, page)).toContain('<script type="module"');
+  });
+
+  it("keeps an airport with few destinations out of search", () => {
+    const airport = (destinations) =>
+      departedAirportPage(
+        { ...ATL, properties: { ...ATL.properties, destinations } },
+        [["DL", "ATL", "JFK"]],
+        last,
+        month,
+        names,
+        airlines,
+      );
+    expect(airport(1).noindex).toBe(true);
+    expect(airport(9).noindex).toBe(false);
+    expect(airport(9).section).toContain("<h3>Routes in November 2026</h3>");
+  });
+});
+
+describe("blog", () => {
+  const article = {
+    slug: "norse-routes",
+    title: "Norse's routes & who flies them <now>",
+    description: "The routes Norse was listed on.",
+    date: "2026-12-01",
+    updated: "2026-12-03",
+    author: "Winston Hoyle",
+    draft: false,
+    airlines: ["N0"],
+    airports: ["ATL"],
+    sources: ["https://example.com/a?b=1&c=2"],
+    html: "<p>Text.</p>",
+    questions: [{ question: "Who flies it?", answer: "No one." }],
+  };
+  const names = { ATL: ATL.properties.Name };
+  const airlines = { N0: "Norse" };
+  const english = { ...translator({}), blog: true };
+
+  it("writes an article in English only, without the app, dated and sourced", () => {
+    const html = renderPage(TEMPLATE, articlePage(article, names, airlines));
+    expect(html).toContain(
+      "<title>Norse's Routes &amp; Who Flies Them &lt;now&gt; | Flight Atlas</title>",
+    );
+    expect(html).toContain("<h1>Norse's routes &amp; who flies them &lt;now&gt;</h1>");
+    expect(html.match(/<h1>/g)).toHaveLength(1);
+    expect(html).toContain(
+      'By Winston Hoyle · Published <time datetime="2026-12-01">December 1, 2026</time> · Updated <time datetime="2026-12-03">',
+    );
+    expect(html).toContain('<a href="https://example.com/a?b=1&amp;c=2">');
+    expect(html).toContain('<a href="/airline/N0">Norse</a>');
+    expect(html).toContain('<a href="/ATL">');
+    expect(html).not.toContain('<script type="module"');
+    expect(html).not.toMatch(/hreflang="es|href="\/es\/|noindex/);
+    expect(html).toContain('property="og:type" content="article"');
+    expect(html).toContain('property="article:modified_time" content="2026-12-03"');
+    expect(html).toContain('type="application/rss+xml"');
+    const [webPage, post, faq] = articlePage(article, names, airlines).data["@graph"];
+    expect(post).toMatchObject({
+      "@type": "BlogPosting",
+      datePublished: "2026-12-01",
+      dateModified: "2026-12-03",
+      author: { name: "Winston Hoyle" },
+      about: [
+        { "@type": "Airline", iataCode: "N0", url: "https://flightatlas.io/airline/N0" },
+        { "@type": "Airport", iataCode: "ATL", url: "https://flightatlas.io/ATL" },
+      ],
+    });
+    expect(faq.mainEntity[0].name).toBe("Who flies it?");
+    expect(webPage.breadcrumb.itemListElement[1].item).toBe("https://flightatlas.io/blog");
+  });
+
+  it("marks a previewed draft and keeps it out of search", () => {
+    const page = articlePage({ ...article, draft: true });
+    expect(page.noindex).toBe(true);
+    expect(page.section).toContain('<p class="meta">Draft · By');
+  });
+
+  it("links up to three other articles, and has no empty list of them", () => {
+    const others = ["a", "b", "c", "d"].map((slug) => ({ ...article, slug }));
+    const page = articlePage(article, names, airlines, english, others);
+    expect(page.section.match(/<h3><a href="\/blog\//g)).toHaveLength(3);
+    expect(articlePage(article).section).not.toContain("More articles");
+  });
+
+  it("shows plain codes while there is no data", () => {
+    expect(articlePage(article).section).toContain("<li>N0</li><li>ATL</li>");
+  });
+
+  it("lists articles by month on /blog, which names its feed", () => {
+    const older = { ...article, slug: "older", date: "2026-11-05" };
+    const html = renderPage(TEMPLATE, blogPage([article, older], english));
+    expect(html).toContain('<h1>Flight Atlas Blog</h1><svg class="art"');
+    expect(html).not.toContain('class="lead"');
+    expect(html).toContain('type="application/rss+xml" href="https://flightatlas.io/blog/rss.xml"');
+    expect(html.indexOf("<h2>December 2026</h2>")).toBeLessThan(
+      html.indexOf("<h2>November 2026</h2>"),
+    );
+    expect(html).not.toContain('hreflang="es');
+  });
+
+  it("writes a feed with escaped text", () => {
+    const xml = rssXml([article]);
+    expect(xml).toContain("<title>Norse's routes &amp; who flies them &lt;now&gt;</title>");
+    expect(xml).toContain("<pubDate>Tue, 01 Dec 2026 00:00:00 GMT</pubDate>");
+    expect(
+      new globalThis.DOMParser().parseFromString(xml, "text/xml").querySelector("parsererror"),
+    ).toBeNull();
+  });
+
+  it("lists articles in llms.txt, and nothing there without any", () => {
+    expect(llmsTxt(null, [article])).toContain(
+      "](https://flightatlas.io/blog/norse-routes), 2026-12-01: The routes Norse",
+    );
+    expect(llmsTxt()).not.toMatch(/blog|## Articles/);
+  });
+
+  it("gives an article its own date in the sitemap", () => {
+    const page = articlePage(article);
+    const xml = sitemapXml([page, { route: "/ATL", locales: ["en"] }], "2026-11-01");
+    expect(xml.match(/<lastmod>[^<]+/g)).toEqual(["<lastmod>2026-12-03", "<lastmod>2026-11-01"]);
+  });
+
+  it("links articles from the home page, the footer, and the pages they name", () => {
+    const four = ["a", "b", "c", "d"].map((slug) => ({ ...article, slug }));
+    const home = homePage([ATL], english, 30, four).section;
+    expect(home.match(/href="\/blog\//g)).toHaveLength(3);
+    expect(home).toContain('<a href="/blog">Blog</a>');
+    expect(homePage([ATL]).section).not.toContain("/blog");
+    const news = { news: [article] };
+    const last = { year: 2026, month: 11, listed: [ATL] };
+    const month = { year: 2026, month: 12 };
+    for (const page of [
+      airportPage(ATL, [["DL", "ATL", "BOS"]], names, airlines, english, news),
+      airportPage(ATL, [], names, airlines, english, news),
+      airlinePage("N0", "Norse", [], names, english, news),
+      departedAirportPage(ATL, [], last, month, names, airlines, english, [article]),
+      departedAirlinePage("N0", "Norse", [], last, [], month, names, airlines, english, [article]),
+    ]) {
+      expect(page.section).toContain('<h3>In the news</h3><ul><li><a href="/blog/norse-routes">');
+    }
   });
 });

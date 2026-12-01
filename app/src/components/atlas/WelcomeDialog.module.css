@@ -11,6 +11,11 @@
   margin: 0 0 var(--fa-space-105);
 }
 
+.content a {
+  color: var(--fa-color-link);
+  text-underline-offset: 0.15em;
+}
+
 .title {
   margin: var(--fa-space-1) 0 var(--fa-space-105);
   font-size: var(--fa-font-size-lg);

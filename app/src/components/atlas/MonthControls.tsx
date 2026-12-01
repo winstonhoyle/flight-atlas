@@ -4,7 +4,8 @@ import { SegmentedControl } from "@/components/common/SegmentedControl";
 import { useI18n } from "@/i18n/context";
 import type { Compare, MonthOption, RouteChange } from "@/types";
 import { monthsAfter, monthsBefore, shortLabel } from "@/utils/months";
-import { changeLabels } from "@/utils/routeChanges";
+import { ROUTE_CHANGES, monthKey } from "@/utils/monthLinks";
+import { changeTexts } from "@/utils/routeChanges";
 import styles from "./MonthControls.module.css";
 
 type MonthControlsProps = {
@@ -14,10 +15,9 @@ type MonthControlsProps = {
   setSnapshot: (snapshot: MonthOption) => void;
   compare: Compare | null;
   setCompare: (compare: Compare | null) => void;
+  unreadableCount?: number;
   disabled: boolean;
 };
-
-const monthValue = (m: MonthOption) => `${m.year}-${m.month}`;
 
 /** Picks the month to show, or two months and which routes changed between them. */
 export const MonthControls = ({
@@ -26,15 +26,14 @@ export const MonthControls = ({
   setSnapshot,
   compare,
   setCompare,
+  unreadableCount = 0,
   disabled,
 }: MonthControlsProps) => {
-  const { t } = useI18n();
+  const i18n = useI18n();
+  const { t } = i18n;
   const earlier = snapshot ? monthsBefore(months, snapshot) : [];
-  const labels = changeLabels(t);
-  const showOptions = (Object.keys(labels) as RouteChange[]).map((value) => ({
-    value,
-    label: labels[value],
-  }));
+  const texts = changeTexts(i18n);
+  const showOptions = ROUTE_CHANGES.map((value) => ({ value, label: texts[value].label }));
 
   return (
     <>
@@ -58,7 +57,7 @@ export const MonthControls = ({
               options={earlier}
               isDisabled={disabled}
               getOptionLabel={shortLabel}
-              getOptionValue={monthValue}
+              getOptionValue={monthKey}
             />
             <span aria-hidden>{t("to")}</span>
             <Combobox<MonthOption>
@@ -69,7 +68,7 @@ export const MonthControls = ({
               options={monthsAfter(months, compare.from)}
               isDisabled={disabled}
               getOptionLabel={shortLabel}
-              getOptionValue={monthValue}
+              getOptionValue={monthKey}
             />
           </div>
           <SegmentedControl<RouteChange>
@@ -80,6 +79,14 @@ export const MonthControls = ({
             onChange={(show) => setCompare({ ...compare, show })}
             disabled={disabled}
           />
+          {unreadableCount > 0 && (
+            <Checkbox
+              label={t("Hide unreadable routes ({n})", { n: unreadableCount })}
+              checked={!compare.unreadable}
+              disabled={disabled}
+              onChange={(hide) => setCompare({ ...compare, unreadable: !hide })}
+            />
+          )}
         </>
       ) : (
         <Combobox<MonthOption>
@@ -91,7 +98,7 @@ export const MonthControls = ({
           isDisabled={disabled}
           placeholder={t("Select a month")}
           getOptionLabel={(o) => o.label}
-          getOptionValue={monthValue}
+          getOptionValue={monthKey}
         />
       )}
     </>

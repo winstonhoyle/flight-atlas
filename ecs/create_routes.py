@@ -11,7 +11,7 @@ import unicodedata
 from collections import Counter
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass
-from datetime import datetime
+from datetime import UTC, datetime
 from functools import cache
 from itertools import chain, combinations, product
 from string import ascii_uppercase
@@ -91,6 +91,7 @@ SCRAPE_LIMIT = int(os.environ.get("SCRAPE_LIMIT", "0"))
 AIRPORTS = {code.strip().upper() for code in os.environ.get("AIRPORTS", "").split(",") if code.strip()}
 COUNTRIES = {code.strip().upper() for code in os.environ.get("COUNTRIES", "").split(",") if code.strip()}
 
+# app/scripts/stories.js repeats this.
 USER_AGENT = "FlightAtlasBot/1.0 (https://github.com/winstonhoyle)"
 
 session = requests.Session()
@@ -684,6 +685,19 @@ def one_sided_routes(routes: list[list[str]], scraped_iatas: set[str]) -> list[d
     ]
 
 
+def codes_taken(listed_airports_df: pd.DataFrame, others: list[tuple[str, str]]) -> set[str]:
+    """
+    Codes of listed airports whose page lists no routes, when a page that others link to has the same
+    code: the routes are that airport's (Bedwell Harbour, not Calgary/Springbank, for YBW). `others`
+    are (code, page URL).
+    """
+    listed = dict(zip(listed_airports_df["IATA"], listed_airports_df["url"], strict=True))
+    listed_urls = set(listed.values())
+    clashing = {code for code, url in others if code in listed and url not in listed_urls}
+    # A page that failed to download isn't in page_cache, and says nothing about its routes.
+    return {code for code in clashing if listed[code] in page_cache and not page_cache[listed[code]]["rows"]}
+
+
 def merge_into_snapshot(
     new_routes: list[list[str]],
     targets: set[str],
@@ -769,7 +783,8 @@ def check_airports() -> int:
 def main() -> None:
     if IS_LOCAL_OUTPUT:
         os.makedirs(OUTPUT_BASE, exist_ok=True)
-    snapshot = (datetime.now().year, datetime.now().month)
+    now = datetime.now(UTC)
+    snapshot = (now.year, now.month)
     partial = bool(AIRPORTS or COUNTRIES)
     page_cache.update(load_page_cache("--full" in sys.argv))
     logger.info(f"{len(page_cache)} saved airport pages")
@@ -811,6 +826,18 @@ def main() -> None:
     retry = f"make scrape AIRPORTS={','.join(failed_iatas)}" if failed_iatas else None
     if retry:
         logger.error(f"Retry just these after the run: {retry}")
+
+    others = [(info["IATA"], url) for url, info in additional_destinations.items()]
+    if partial:
+        others += zip(existing_airports["IATA"], existing_airports["url"], strict=True)
+    taken = codes_taken(listed_airports_df, others)
+    if taken:
+        logger.info(f"Codes of airports with no routes, used by another airport: {', '.join(sorted(taken))}")
+    if partial:
+        stale = existing_airports["IATA"].isin(taken) & existing_airports["url"].isin(listed_airports_df["url"])
+        existing_airports = existing_airports[~stale]
+    listed_airports_df = listed_airports_df[~listed_airports_df["IATA"].isin(taken)]
+    scraped_iatas -= taken
 
     if partial:
         routes = merge_into_snapshot(
@@ -866,9 +893,10 @@ def normalize(
     routes_df: pd.DataFrame, airports_df: pd.DataFrame, names: dict[str, str] | None = None
 ) -> tuple[pd.DataFrame, pd.DataFrame, pd.Series]:
     """
-    Routes under the registry's codes without duplicates, the airports that have routes out with
-    their destination counts, and each airline's route count, busiest first. `names` is a past
-    month's airlines.json, whose brands had codes of their own (Air Canada Rouge as RV).
+    Routes under the registry's codes without duplicates, the airports that have routes with their
+    destination counts (0 when its page lists none, but others' do), and each airline's route count,
+    busiest first. `names` is a past month's airlines.json, whose brands had codes of their own (Air
+    Canada Rouge as RV).
     """
     remap = {code: airline_codes_dict.get(name, code) for code, name in (names or {}).items()}
     routes_df = routes_df.assign(airline_code=routes_df["airline_code"].replace(remap)).drop_duplicates()
@@ -884,8 +912,9 @@ def normalize(
     route_counts = pairs.groupby("airline_code").size().sort_values(ascending=False, kind="stable")
 
     destinations = routes_df.groupby("src_airport")["dst_airport"].nunique()
-    airports_df = airports_df[airports_df["IATA"].isin(destinations.index)]
-    airports_df = airports_df.assign(destinations=airports_df["IATA"].map(destinations).astype(int))
+    served = set(routes_df["src_airport"]) | set(routes_df["dst_airport"])
+    airports_df = airports_df[airports_df["IATA"].isin(served)]
+    airports_df = airports_df.assign(destinations=airports_df["IATA"].map(destinations).fillna(0).astype(int))
     airports_df = airports_df.sort_values("destinations", ascending=False, kind="stable")
     return routes_df, airports_df, route_counts
 
@@ -944,7 +973,8 @@ def write_outputs(
     airports_df = pd.concat([listed_airports_df, additional_airports_df], ignore_index=True)[
         ["FAA", "IATA", "City", "url", "geometry", "title"]
     ]
-    airports_df = airports_df[airports_df["IATA"].str.len() == 3]
+    # Listed airports come first, so they keep their code; see codes_taken for the ones that don't.
+    airports_df = airports_df[airports_df["IATA"].str.len() == 3].drop_duplicates("IATA")
     unplaced = (set(routes_df["src_airport"]) | set(routes_df["dst_airport"])) - set(airports_df["IATA"])
     if unplaced:
         raise ValueError(f"Routes reference airports with no coordinates: {', '.join(sorted(unplaced))}")

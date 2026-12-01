@@ -1,5 +1,6 @@
 import { useI18n } from "@/i18n/context";
 import type { Airport, RouteChange } from "@/types";
+import { changeTexts } from "@/utils/routeChanges";
 import styles from "./ChangedAirports.module.css";
 
 type ChangedAirportsProps = {
@@ -18,15 +19,14 @@ export const ChangedAirports = ({
   onSelect,
   limit = 10,
 }: ChangedAirportsProps) => {
-  const { tn } = useI18n();
-  const sign = show === "added" ? "+" : "−";
+  const i18n = useI18n();
+  const { tn } = i18n;
+  const { sign, count } = changeTexts(i18n)[show];
 
   return (
     <section aria-labelledby="changed-airports-title">
       <h2 id="changed-airports-title" className={styles.title}>
-        {show === "added"
-          ? tn("{n} new route", "{n} new routes", routeCount)
-          : tn("{n} lost route", "{n} lost routes", routeCount)}
+        {count(routeCount)}
       </h2>
       <ul className={styles.list}>
         {airports.slice(0, limit).map((a) => (

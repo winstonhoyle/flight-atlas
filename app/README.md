@@ -31,6 +31,7 @@ WSL `/mnt/` path, Vite polls for file changes.
 | `make app-preview` | Build, then serve `dist/` locally                    |
 | `make app-check`   | Lint, format check, type-check, and tests            |
 | `make app-test`    | Tests only                                           |
+| `make stories`     | Prints the numbers behind a month's route changes    |
 
 If the page shows "504 Outdated Optimize Dep" after packages change, restart `make app-start`.
 
@@ -48,11 +49,25 @@ The URL holds the selection, so every view can be shared and reloaded:
 Codes are case-insensitive. An unknown code opens the home map. The page title and canonical
 link follow the selection, and Back/Forward step through it.
 
+A link can also name its months:
+
+| Query                                | Shows                                                |
+| ------------------------------------ | ---------------------------------------------------- |
+| `?from=2026-11&to=2026-12&show=lost` | The routes lost between two months (or `show=added`) |
+| `?month=2026-11`                     | One month, even once it isn't the newest             |
+
+With neither, the newest month is shown. A query stays through selection changes until the reader
+changes the month. `&unreadable=1` adds
+the unreadable routes to a comparison. A malformed one is ignored, and a month with no data gives the newest month and
+a notice. The canonical link and the sitemap have the path alone. `src/utils/monthLinks.js` reads
+and writes the query, `useMonthView` holds the months, and `useSelectionUrl` keeps the URL in step
+and waits for the linked months' data before checking the selection.
+
 ## Data source
 
 The app loads a month's airports and routes once, then filters routes by airport or airline
 in the browser; see [lambda/README.md](../lambda/README.md#request-flow). The API sends each
-route as `[src, dst, [airline_codes]]`; `legsOf` in `src/services/api.ts` turns that into one
+route as `[src, dst, [airline_codes]]`; `legsOf` in `src/utils/routeRows.js` turns that into one
 `[airline, src, dst]` row per airline, and a code's `:s`, `:c` or `:sc` marker becomes an optional
 fourth item, the row's service. Requests go through `src/services/api.ts`, which reads `VITE_API_BASE` and falls back to
 `https://api.flightatlas.io`. To point the app at a different API, create `.env.local`:
@@ -66,20 +81,190 @@ VITE_API_BASE=https://your-api-host
 ## Comparing months
 
 "Compare months" in the panel's Advanced section shows the routes that are new or lost between
-two snapshot months. It needs no extra endpoint: the app fetches both months' `/routes`,
-`/airports` and `/problems` and compares them in the browser.
+two snapshot months. It needs no extra endpoint: the app fetches both months' data from the API and
+the confirmed changes from `/data/changes/<month>.json`, which the build writes.
 
-- A route is an `[airline, src, dst]` row; the service item is ignored, so a route turning
-  seasonal isn't a change. A row only in the later month is new; only in the earlier month,
-  lost. An airline taking over a route counts as one of each.
+The build counts changes with `monthlyChanges` in `src/utils/routeDiff.js`, and the app reads the result.
+Each airline and pair of airports is listed or unlisted, carried from month to month:
+
+- Once every page of its two airports agrees, a change is reported as new or lost. While they
+  disagree it is waiting: not counted, but listed on `/changes/<month>` with the page that has it.
+- "Every page" leaves out an airport that has never listed a route, such as one the scraper doesn't
+  read (the scraper writes its return leg) or one whose page has no destinations table.
+- A route is lost only when it was dropped, never because something couldn't be read. If it was
+  listed before and nobody lists it now, but a page couldn't be read (`isUnreadPage`) or a new
+  problem with an airline or a destination may hide it (`skippedAt`), it is unreadable: not
+  counted, but listed on `/changes/<month>` with a link to the problem on `/errors`.
+- A route one page lists in the first month is unknown, and what it becomes next isn't reported.
+- A second airline on a pair is a new route, and an airline taking over a route is one of each. A
+  route turning seasonal isn't a change. A route is labeled seasonal if either page says so.
+
+"Hide unreadable routes", under the New routes / Lost routes buttons, appears only when there are
+some. It is on by default, so the counts are real changes. Turning it off adds the routes a problem
+may hide: for lost routes, the later month can't be read; for new ones, the earlier month couldn't
+be. `/errors` lists the problems themselves.
+
+Two known limits, both accepted:
+
+- A route can show as gained when an airline's broken link, or a destination's page, is fixed on
+  Wikipedia, even if it was flown all along. Unread airport pages don't cause this.
+- A route really dropped stays unreadable while a new airline or destination problem that may hide
+  it lasts on that airport's page.
+
+`combineChanges` joins the files of months that aren't neighbors, so a route gained then lost is
+neither. If a file is missing, as in local development, the app uses `rawChanges`, the
+comparison of two months alone, and the panel says the counts are unconfirmed.
+
 - The map and the airport, destination and airline pickers then work on the changed routes
   only. The airline picker always lists the airlines on the routes the map draws.
-- A problem in `problems.json` at either end of a changed route may explain the change: the
-  earlier month's problems for new routes, the later month's for lost ones. The panel links
-  to them once an airport or airline is picked.
-- The pure parts are in `src/utils/routeChanges.ts` (`routeChanges`, `changedAirports`,
-  `changeProblems`) and `src/utils/months.ts`, so another page or a future API endpoint can
-  reuse them without React.
+- Once an airport or airline is picked, the panel links to the problems in `problems.json` at
+  either end of its changed routes: the earlier month's for new routes, the later month's for lost
+  ones. It says they may explain the changes only while the counts are unconfirmed.
+- The pure parts are in `src/utils/routeDiff.js` (the counts), `src/utils/routeChanges.ts`
+  (`changedAirports`, `changeProblems`) and `src/utils/months.ts`, so another page can reuse them
+  without React. Modules the build needs too are plain `.js` with a `.d.ts` beside them.
+
+## Analyzing a month
+
+```bash
+make stories                                # the two newest months
+make stories FROM=2026-11 TO=2026-12 CSV=1  # for a spreadsheet
+make stories LEADS=F9                       # adds Wikipedia edits to check
+```
+
+`scripts/stories.js` prints and writes nothing. It lists every airline and airport with its confirmed
+pairs added and lost (year-round apart from seasonal or charter) and its pairs the month before,
+from `rankChanges` in `scripts/rankChanges.js`. Beside them, for judging how far to trust a row:
+
+- **Raw:** the count from the two months alone, before the change rule.
+- **On a new problem:** changed pairs, raw or confirmed, at an airport with a problem the earlier
+  month didn't have (`newProblems`; one-sided routes don't count).
+- **Waiting:** pairs the two pages disagree on, and the longest any has waited. They are listed at
+  the end with the page that lists each.
+
+It also lists airlines and airports new to or gone from the data, and the lost pairs no airline is
+listed on any more. Nothing is filtered or marked as large.
+
+`LEADS` takes an airline or airport code. It asks Wikipedia, one request at a time with the scraper's
+User-Agent, for the last edit of each page that code's changed or waiting routes touch, and prints
+the edit summaries between the two months that mention it, plus every one on an airport's own page.
+They are leads, not proof.
+
+## Blog
+
+Articles are Markdown files in `content/blog/<year>/<month>/`, at the repo root, by the month they
+are published. The file name is the URL: `content/blog/2026/12/norse-routes.md` is `/blog/norse-routes`.
+
+```markdown
+---
+title: Norse Atlantic's routes, and who still flies them
+description: One or two sentences, shown under the title and used as the meta description.
+date: 2026-12-01
+updated: 2026-12-01
+author: Winston Hoyle
+draft: true
+airlines: [N0, BA]
+airports: [JFK, LGW]
+sources:
+  - https://flynorse.com/
+---
+
+Article text. Headings start at ##.
+
+Table: The caption of the table below
+
+| Route   | Airlines |
+| ------- | -------: |
+| JFK–LGW |        0 |
+```
+
+- `title`, `description`, `date` and `author` are required. A list is `[A, B]` or `- A` lines.
+- The airlines and airports an article names link to it from their pages, as "In the news". The home
+  page links the latest three, and every English page's footer links `/blog`. Both are below the map, so the
+  welcome dialog links `/blog` too (`hasBlog`): the build sets `data-blog` on `#root` when there are articles.
+- `sources` are airline websites only, never news or trade press. An article with none cites only our
+  data.
+- A heading that ends in "?" and the paragraph after it become a `FAQPage` entry, so open with a
+  short answer that can be quoted on its own.
+- Link every route with the month that shows it: a new one the month it appeared
+  (`/BDA/BTV?month=2026-12`), a lost one the last month it was listed (`/JFK/LGW?month=2026-11`). Use
+  `?from=…&to=…&show=…` only for everything an airline or airport added or lost. The
+  build checks that each link within the site shows something in the data for its months, and that a
+  published article links to no draft (`isLive`). It can't check them with the API down.
+- Raw HTML is shown as text. Images and links that aren't `http(s)` are errors. A table needs its
+  `Table:` line.
+
+A mistake in any file, drafts included, fails the build and names the file. So does an unknown field,
+because a typo such as `drafts: true` would publish the article. Airline and airport codes are
+checked against every snapshot, unless the API is down.
+
+A draft isn't written to `dist/` or linked anywhere. To see drafts locally:
+
+```bash
+DRAFTS=1 make app-build                     # from the repo root
+cd app && npx wrangler@4 pages dev dist     # open http://localhost:8788/blog
+```
+
+To see it on a phone, start wrangler with `--ip 0.0.0.0`. On WSL, Windows must also forward the port;
+the browser's device toolbar at 320px and 390px is the quicker check. Nothing but a table's or map's
+box may scroll sideways.
+
+They are marked as drafts, have `noindex` and stay out of the feed and the sitemap. CI doesn't set
+`DRAFTS`, and a build with both `DRAFTS` and `REQUIRE_DATA` fails. To publish, set `date` to today,
+delete `draft: true` and push. With no articles there is no `/blog` and nothing links to it.
+
+An article has its own canonical link, `og:type` `article` with its dates, a `BlogPosting` (with the
+airlines and airports it is about, and its sources) and a breadcrumb. Its sitemap `lastmod` is
+`updated`, and `/blog`'s the latest of them; other pages keep the data month. `llms.txt` lists every article.
+
+`news-sitemap.xml` has the articles whose `date` is the day of the build or the two days before, which is all
+Google News reads, so set `date` to the day you publish. Between articles it is empty; Search Console may warn
+about that, and it is harmless.
+
+`scripts/blog.js` reads the files (`loadBlog`) and renders the Markdown with `marked`, a
+build-only dependency. `scripts/mapBlock.js` writes a map block and `scripts/mapSvg.js` draws it. The page, index and feed are in `scripts/pages.js`. Style rules are in
+[DESIGN.md](../DESIGN.md#articles).
+
+### Maps in articles
+
+A `map` block draws routes as an SVG, with no JavaScript or tiles, and lists the same routes under it, behind
+a "Show the N routes" toggle (a `<details>`, so it needs no JavaScript):
+
+````markdown
+```map
+show: lost
+airline: N0
+from: 2026-11
+to: 2026-12
+caption: Lost Norse Atlantic routes
+```
+````
+
+| Field                           | Value                                                                  |
+| ------------------------------- | ---------------------------------------------------------------------- |
+| `show`                          | `added` or `lost` (confirmed changes only), or `current` for one month |
+| `airline`, `airport` or `route` | One of them: `F9`, `MSP` or `JFK-LGW` (either direction)               |
+| `from`, `to`                    | Snapshot months. `current` has only `to`                               |
+| `caption`                       | What the map shows. It is also the map's name for screen readers       |
+
+- The build adds the dash's meaning, the months, the Wikipedia source and a link to the live map to the
+  caption, and the links, "Seasonal" or "Charter" and, for lost routes, who is still listed to the list. Put the block
+  at the end of a section: between a question heading and its answer, it would break the `FAQPage` entry.
+- A pair of airports is dashed when every airline shown on it is seasonal or charter.
+- An airport without coordinates is listed but not drawn, with a warning. Those whose own page lists no
+  routes are drawn from their `airports.json` record, though they have no page.
+- An unknown code, a month that isn't in the data, or no matching routes fails the build and names the
+  file. On the scheduled run (`GITHUB_EVENT_NAME` is `schedule`) that map and its list are left out with a
+  warning instead, as every map is when the API is down.
+- Keep maps small: Frontier's 42 lost routes make a 28 KB SVG, but all of Delta's routes make 137 KB and
+  a list of hundreds.
+
+`scripts/land.json` is the land and the country borders, from
+[Natural Earth](https://www.naturalearthdata.com/) 1:50m (public domain), simplified to 0.04°
+(Douglas–Peucker). `land` has the land without Antarctica and the larger lakes (`scalerank` 0 and 1), which
+are holes because the map fills with `evenodd`. `borders` has the `International boundary` lines only, not
+country shapes; disputed lines are left out. Each is `[lng, lat, lng, lat, …]` in hundredths of a degree.
+Only the build reads the file, and a page carries only the part its map shows.
 
 ## Drawing the map
 
@@ -99,42 +284,53 @@ a bad expression.
 
 ## Layout
 
-| Path                     | Contents                                                                                                                  |
-| ------------------------ | ------------------------------------------------------------------------------------------------------------------------- |
-| `src/components/atlas/`  | The map page: map, airport tooltip, overlay panel, month controls, changed airports, route info, legend, welcome dialog   |
-| `src/components/common/` | Domain-free pieces: `Button`, `Checkbox`, `IconButton`, `Combobox`, `SegmentedControl`, `Panel`, `Dialog`, `ExternalLink` |
-| `src/icons/`             | Inline SVG icons                                                                                                          |
-| `src/hooks/`             | Data hooks (airports and airlines, routes, months), the saved drawing choice, and the URL sync                            |
-| `src/services/api.ts`    | API client; checks each response's shape                                                                                  |
-| `src/styles/`            | `tokens.css` (every color, size, and space), base styles                                                                  |
-| `src/utils/`             | Path parsing, destination bins, great-circle distance and arcs, month ordering, route changes, WebGL detection            |
-| `src/types.ts`           | API response types                                                                                                        |
-| `scripts/`               | `build-pages.js` and `pages.js`, run after every build                                                                    |
+| Path                     | Contents                                                                                                                                                                                 |
+| ------------------------ | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `src/components/atlas/`  | The map page: map, airport tooltip, overlay panel, month controls, changed airports, route info, legend, welcome dialog                                                                  |
+| `src/components/common/` | Domain-free pieces: `Button`, `Checkbox`, `IconButton`, `Combobox`, `SegmentedControl`, `Panel`, `Dialog`, `ExternalLink`                                                                |
+| `src/icons/`             | Inline SVG icons                                                                                                                                                                         |
+| `src/hooks/`             | Data hooks (airports and airlines, routes, months), the saved drawing choice, the months shown, confirmed changes, and the URL sync                                                      |
+| `src/services/api.ts`    | API client; checks each response's shape                                                                                                                                                 |
+| `src/styles/`            | `tokens.css` (every color, size, and space), base styles                                                                                                                                 |
+| `src/utils/`             | Path parsing, destination bins, great-circle distance and arcs, month ordering and links, route rows and changes, WebGL detection                                                        |
+| `src/types.ts`           | API response types                                                                                                                                                                       |
+| `scripts/`               | `build-pages.js`, `data.js`, `blog.js`, `mapBlock.js`, `mapSvg.js` and `pages.js`, run after every build; `rankChanges.js` and `stories.js`, the numbers behind a month (`make stories`) |
 
 Each component is three files side by side: `Name.tsx`, `Name.module.css`, and `Name.test.tsx`
 when it has tests. Colors, type, spacing, and component rules are in [DESIGN.md](../DESIGN.md).
 
-After `vite build`, `scripts/build-pages.js` fetches the airports, airlines and routes from the
-live API and writes the static site around the app:
+After `vite build`, `scripts/data.js` fetches every month's airports, airlines, routes and problems
+from the live API, and `scripts/build-pages.js` writes the static site around the app:
 
-| Output                                                           | Built by                                      | What it is                                                                                             |
-| ---------------------------------------------------------------- | --------------------------------------------- | ------------------------------------------------------------------------------------------------------ |
-| `dist/ATL.html`, `dist/airline/DL.html`                          | `airportPage`, `airlinePage`                  | One page per airport and airline, served at `/ATL` and `/airline/DL`                                   |
-| `dist/about.html`                                                | `aboutPage`                                   | How the data is made, its coverage and limits                                                          |
-| `dist/airports.html`, `dist/airlines.html`, `dist/rankings.html` | `directoryPage`                               | Every airport, every airline, and the top 100 airports by destinations and by airlines                 |
-| `dist/changes/2026-12.html`, `dist/changes.html`                 | `changesPage`, `changesIndexPage`             | Routes added and dropped since the month before, one page per pair of snapshot months, and an index    |
-| `dist/llms.txt`                                                  | `llmsTxt`                                     | What the site covers and its URL patterns, for AI assistants; same sentences as `/about` (`aboutText`) |
-| `dist/sitemap.xml`, `dist/_redirects`, `dist/404.html`           | `sitemapXml`, `redirectRules`, `notFoundPage` | See below                                                                                              |
+| Output                                                                          | Built by                                                 | What it is                                                                                                                                                           |
+| ------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dist/ATL.html`, `dist/airline/DL.html`                                         | `airportPage`, `airlinePage`                             | One page per airport and airline, served at `/ATL` and `/airline/DL`                                                                                                 |
+| `dist/airline/N0.html`, `dist/TFN.html`                                         | `departedAirlinePage`, `departedAirportPage`             | What an earlier month has and the newest doesn't: its last month and routes. `data-month` on `#root` opens the app on that month                                     |
+| `dist/data/changes/2026-12.json`                                                | `monthlyChanges`                                         | The month's `added`, `lost`, `waiting` and `unreadable` routes; the map shows all but `waiting`. Pages revalidates it on every request, since a re-scrape changes it |
+| `dist/about.html`                                                               | `aboutPage`                                              | How the data is made, its coverage and limits                                                                                                                        |
+| `dist/airports.html`, `dist/airlines.html`, `dist/rankings.html`                | `directoryPage`                                          | Every airport, every airline, and the top 100 airports by destinations and by airlines                                                                               |
+| `dist/changes/2026-12.html`, `dist/changes.html`                                | `changesPage`, `changesIndexPage`                        | Routes added and dropped since the month before, one page per pair of snapshot months, and an index                                                                  |
+| `dist/blog/<slug>.html`, `dist/blog.html`, `dist/blog/rss.xml`                  | `articlePage`, `blogPage`, `rssXml`                      | The articles in `content/blog`, their index and their feed, in English only. See [Blog](#blog)                                                                       |
+| `dist/llms.txt`                                                                 | `llmsTxt`                                                | What the site covers and its URL patterns, for AI assistants; same sentences as `/about` (`aboutText`)                                                               |
+| `dist/sitemap.xml`, `dist/news-sitemap.xml`, `dist/_redirects`, `dist/404.html` | `sitemapXml`, `newsXml`, `redirectRules`, `notFoundPage` | See below                                                                                                                                                            |
 
-The footer of every page links the directories, the rankings and `/about`. Route changes come from
-`routeChanges` in `src/utils/routeDiff.js`, the same function the app uses to compare months, so
-they appear once a second month has been scraped. If the API is down, only the home, `/about` and
-`/errors` pages are written.
+The footer of every page (`siteFooter`) links the directories, the rankings, `/about` and the page's other
+languages, and every page but the map's has the site's bar (`siteHeader`). Route changes come from
+`monthlyChanges` (see [Comparing months](#comparing-months)), so they appear once a second month has
+been scraped. They are rebuilt from every snapshot, so never delete one.
+
+Each build requests four files per snapshot month, one month at a time, and tries each request up to
+four times. If one still fails, only the home, `/about` and `/errors` pages are written. CI sets
+`REQUIRE_DATA`, which fails the build instead, so the last deployment stays up.
 
 An airport or airline page is a copy of `dist/index.html` with its own title, description,
 canonical link, Open Graph tags and JSON-LD, plus an H1 and a one-line summary inside `#root`, so
 search engines and link previews see real content before JavaScript runs. The app replaces `#root`
-but keeps the `.about` section after it. `#root` is a `flow-root`, so the static H1's margin can't
+but keeps the `.about` section after it, `takePageText` (`src/utils/pageText.ts`) moves it into a closed dialog (`ListDialog`), so the map is the whole
+page and nothing scrolls. "List view" in the panel opens it, or loads the selected airport's or airline's page
+with it open (`/ATL#list`). Without JavaScript the text stays in the page. The
+dialog leaves out the footer and the articles, which stay in the HTML; the welcome dialog links the same pages. Don't remove it: it
+is what search engines and AI assistants read. `#root` is a `flow-root`, so the static H1's margin can't
 shift the page when the app takes over.
 
 The `.about` section asks the questions people search for: "Where can I fly nonstop from Tucson
@@ -142,7 +338,7 @@ The `.about` section asks the questions people search for: "Where can I fly nons
 airline pages, "Where does Delta fly nonstop?". Each answer gives the counts, the busiest airlines
 or airports and the data month from `/available_months`, then the list it summarizes. When there
 is an earlier month, "What changed at … in …?" follows. The section ends with the five nearest
-airports (`nearestAirports`, using `distanceMiles` from `src/utils/distance.js`, which the map also
+airports (`nearestAirports`, using `distanceMiles` from `src/utils/geo.js`, which the map also
 uses) and the Wikipedia source. `questions` writes the HTML and `faq` writes the matching
 `FAQPage` from the same strings.
 
@@ -167,7 +363,7 @@ Cloudflare Pages answers unknown paths with a 404 instead of `index.html`. The a
 no file of their own (`/ATL/DFW`, `/ATL/airline/DL`), so the build writes `dist/_redirects` from
 `redirectRules` in `scripts/pages.js`. It rewrites those two shapes to `dist/app.html`, a copy of
 the plain `index.html`. Rewriting to `/index.html` doesn't work: Pages redirects it to `/` and the
-selection is lost. Earlier rules let `/assets/*`, `/airline/DL`, `/changes/2026-12` and each language's own
+selection is lost. Earlier rules let `/assets/*`, `/airline/DL`, `/changes/2026-12`, `/blog/…` and each language's own
 pages through, because the two-segment rules would otherwise catch them.
 
 Route pages (`/TUS/DAL`, `routePage`) are written for the `ROUTE_PAGES` busiest routes by airline
@@ -189,15 +385,18 @@ answering it with the app, which leaves the map blank.
 The site is built to be found in search and quoted by AI assistants, and later to carry booking
 links. What runs by itself:
 
-| What                                                                        | Where                                                          | When                     |
-| --------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ |
-| Static pages, `sitemap.xml`, `llms.txt`                                     | `scripts/build-pages.js`                                       | Every build              |
-| IndexNow submission of every sitemap URL (Bing, Yandex, Naver, Seznam, Yep) | `scripts/indexnow.js`, the CI step after the Cloudflare deploy | Every deploy from `main` |
-| Rebuild with the new month's data                                           | The `schedule` in `.github/workflows/build-and-deploy.yml`     | 06:00 UTC on the 1st     |
-| `X-Robots-Tag: noindex` on the API's JSON                                   | `lambda/flight_atlas_api/responses.py`                         | Every API response       |
+| What                                                                       | Where                                                          | When                     |
+| -------------------------------------------------------------------------- | -------------------------------------------------------------- | ------------------------ |
+| Static pages, `sitemap.xml`, `news-sitemap.xml`, `llms.txt`                | `scripts/build-pages.js`                                       | Every build              |
+| IndexNow submission of the changed URLs (Bing, Yandex, Naver, Seznam, Yep) | `scripts/indexnow.js`, the CI step after the Cloudflare deploy | Every deploy from `main` |
+| Rebuild with the new month's data                                          | The `schedule` in `.github/workflows/build-and-deploy.yml`     | 06:00 UTC on the 1st     |
+| `X-Robots-Tag: noindex` on the API's JSON                                  | `lambda/flight_atlas_api/responses.py`                         | Every API response       |
 
-IndexNow sends up to 10,000 URLs a request and reads the sitemap, so new page types are submitted
-once they are in it. The build writes `dist/<INDEXNOW_KEY>.txt`; IndexNow reads that file to confirm
+Before deploying, CI saves the live sitemap, and `indexnow.js` sends the URLs that are new or whose
+`lastmod` moved, up to 10,000 a request. If the live sitemap can't be read, it sends them all. An
+article's `lastmod` is `updated`, `/blog`'s is its latest article's, and a data page's is the data
+month, so a new month sends every data page. A re-scrape within a month changes no `lastmod` and
+sends nothing; nor does a rewording without a new `updated`. The build writes `dist/<INDEXNOW_KEY>.txt`; IndexNow reads that file to confirm
 the site sent the URLs. The key is public by design and only allows submitting flightatlas.io URLs.
 A failed submission logs a warning and doesn't fail the deploy. Google doesn't use IndexNow and
 reads the sitemap instead.
@@ -254,6 +453,8 @@ To add a language, add it to `LOCALES`, `LOCALE_NAMES`, and `LOCALE_TAGS` in `tr
 `Locale` in `translate.d.ts`, and to `CATALOGS` in `I18nProvider.tsx`. Then run `npm run i18n` and
 translate the new catalog. The build writes its pages, sitemap entries, and rewrite rules.
 
+The blog is in English only too: no other language has it or links to it.
+
 `/docs` (`public/docs.html`: Swagger UI under a static introduction and a `Dataset` entry) and
 the 404 page stay in English. `/errors` is written in every language but indexed only in
 English, the language Wikipedia editors search in. Every page's `og:image:alt` describes the one
@@ -271,7 +472,9 @@ origin keeps the airline. A destination URL (`/ATL/BOS`) has no airline, so relo
 ## Tests
 
 Vitest with Testing Library in jsdom covers the API client, path parsing, destination bins,
-distance, great-circle arcs, route filtering, month ordering, route changes between months, and
+distance, great-circle arcs, route filtering, month ordering, month links and Back/Forward, the
+change rule, the confirmed-change files, the blog (front matter, Markdown, pages and feed), the
+ranking of a month's changes and `make stories`, and
 the checkbox, combobox, segmented control, dialog, link, legend, overlay panel, changed airports,
 and route info components, plus the canvas and GPU layer styles, the choice between them, and the
 box around a set of routes. The map component itself has no automated tests, and jsdom has no

@@ -41,7 +41,14 @@ jobs:
 
       - name: Build frontend
         working-directory: app
+        env:
+          REQUIRE_DATA: "1"
         run: npm run build
+
+      - name: Save the live sitemap, to tell which pages change
+        if: github.ref == 'refs/heads/main'
+        continue-on-error: true
+        run: curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/live-sitemap.xml" https://flightatlas.io/sitemap.xml
 
       - name: Deploy to Cloudflare Pages
         uses: cloudflare/wrangler-action@v4
@@ -53,7 +60,7 @@ jobs:
       - name: Tell search engines about changed pages (IndexNow)
         if: github.ref == 'refs/heads/main'
         working-directory: app
-        run: node scripts/indexnow.js
+        run: node scripts/indexnow.js "$RUNNER_TEMP/live-sitemap.xml"
 
   check-python:
     if: github.event_name != 'schedule'

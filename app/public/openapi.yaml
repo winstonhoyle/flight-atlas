@@ -111,7 +111,7 @@ paths:
                             IATA: { type: string, example: ATL }
                             Name: { type: string, example: Hartsfield–Jackson Atlanta International Airport }
                             url: { type: string }
-                            destinations: { type: integer, example: 247 }
+                            destinations: { type: integer, description: 0 if the airport's own page lists no routes but another's does, example: 247 }
         "400": { $ref: "#/components/responses/BadRequest" }
         "404": { $ref: "#/components/responses/NotFound" }
         "429": { $ref: "#/components/responses/TooManyRequests" }

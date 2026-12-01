@@ -61,7 +61,7 @@
 .grid {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(18rem, 1fr));
-  gap: var(--fa-space-105);
+  gap: var(--fa-space-2);
 }
 
 .card {
@@ -74,7 +74,7 @@
 
 .card:target {
   outline: 2px solid var(--fa-color-focus);
-  outline-offset: 2px;
+  outline-offset: var(--fa-space-2px);
 }
 
 .cardTitle {

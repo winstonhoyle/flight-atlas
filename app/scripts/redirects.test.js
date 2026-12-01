@@ -15,6 +15,8 @@ describe("redirectRules", () => {
     expect(at("/assets/*")).toBeLessThan(catchAll);
     expect(at("/airline/:code")).toBeLessThan(catchAll);
     expect(at("/changes/:month")).toBeLessThan(catchAll);
+    expect(rules[at("/blog/:slug")]).toEqual(["/blog/:slug", "/blog/:slug", "200"]);
+    expect(at("/blog/:slug")).toBeLessThan(catchAll);
   });
 
   it("lets each language's own pages through before the English catch-alls", () => {

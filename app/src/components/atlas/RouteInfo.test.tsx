@@ -54,12 +54,12 @@ describe("RouteInfo", () => {
       .getAllByRole("link")
       .filter((l) => l.getAttribute("href")?.includes("google.com"));
     expect(flights).toHaveLength(2);
-    expect(flights[0]).toHaveAccessibleName("Delta Air Lines (opens in a new tab)");
+    expect(flights[0]).toHaveAccessibleName(/^Delta Air Lines ?\(opens in a new tab\)$/);
     expect(flights[0]).toHaveAttribute(
       "href",
       "https://www.google.com/travel/flights?q=ATL+to+BOS+DL",
     );
-    expect(flights[1]).toHaveAccessibleName("JetBlue (opens in a new tab)");
+    expect(flights[1]).toHaveAccessibleName(/^JetBlue ?\(opens in a new tab\)$/);
   });
 
   it("says when an airline's service is seasonal or charter", () => {

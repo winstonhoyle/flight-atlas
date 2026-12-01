@@ -4,7 +4,7 @@ import { ExternalLink } from "@/components/common/ExternalLink";
 import { IconButton } from "@/components/common/IconButton";
 import { CloseIcon } from "@/icons";
 import type { Airlines, Airport, Routes, Service } from "@/types";
-import { serviceLabels } from "@/utils/service";
+import { serviceLabels } from "@/utils/routeRows";
 import styles from "./RouteInfo.module.css";
 
 type RouteInfoProps = {

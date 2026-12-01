@@ -43,7 +43,7 @@
 
 .segment input:focus-visible + span {
   outline: 2px solid var(--fa-color-focus);
-  outline-offset: -4px;
+  outline-offset: calc(-1 * var(--fa-space-05));
 }
 
 .group:disabled span {

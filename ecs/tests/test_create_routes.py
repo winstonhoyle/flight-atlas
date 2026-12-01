@@ -211,6 +211,41 @@ def test_normalize_files_brands_under_the_parent_and_drops_the_duplicates():
     assert dict(zip(airports["IATA"], airports["destinations"], strict=True)) == {"YYZ": 1, "MCO": 1}
 
 
+def test_an_airport_only_others_list_keeps_its_place_with_no_destinations():
+    routes = pd.DataFrame([["WN", "HNL", "ITO"]], columns=["airline_code", "src_airport", "dst_airport"])
+    airports = pd.DataFrame({"IATA": ["HNL", "ITO", "ANC"]})
+
+    _, airports, _ = create_routes.normalize(routes, airports)
+
+    assert dict(zip(airports["IATA"], airports["destinations"], strict=True)) == {"HNL": 1, "ITO": 0}
+
+
+SPRINGBANK = WIKI + "Calgary/Springbank_Airport"
+BEDWELL = WIKI + "Bedwell_Harbour_Water_Aerodrome"
+
+
+def test_ybw_is_bedwell_harbour_because_springbank_lists_no_routes(monkeypatch):
+    listed = pd.DataFrame({"IATA": ["YBW"], "url": [SPRINGBANK]})
+    others = [("YBW", BEDWELL), ("YBW", SPRINGBANK)]
+    assert create_routes.codes_taken(listed, others) == set()  # not downloaded, so unknown
+    for rows in (None, []):
+        monkeypatch.setitem(create_routes.page_cache, SPRINGBANK, {"rows": rows})
+        assert create_routes.codes_taken(listed, others) == {"YBW"}
+    assert create_routes.codes_taken(listed, [("YBW", SPRINGBANK), ("CXH", WIKI + "CXH")]) == set()
+    monkeypatch.setitem(create_routes.page_cache, SPRINGBANK, {"rows": [{}]})
+    assert create_routes.codes_taken(listed, others) == set()
+
+
+def test_a_listed_airport_with_routes_keeps_its_code(local_output, listed_airports):
+    listed = listed_airports.assign(FAA=["BET", "ANC"], title=["Bethel Airport", "Anchorage"])
+    heliport = {"IATA": "BET", "geometry": Point(1, 1), "url": WIKI + "Heliport", "title": "Heliport"}
+    create_routes.write_outputs(listed, [["AS", "BET", "ANC"]], {heliport["url"]: heliport}, SNAPSHOT)
+
+    airports = read_json(local_output, "2026/10/airports.json")["features"]
+    assert [f["properties"]["Name"] for f in airports] == ["Bethel Airport", "Anchorage"]
+    assert [f["properties"]["destinations"] for f in airports] == [1, 0]
+
+
 def test_routes_from_a_real_page(wikipedia, listed_airports):
     extra: dict = {}
     routes = create_routes.get_destinations("BET", listed_airports, extra)
@@ -741,8 +776,8 @@ def test_normalizing_a_past_month(local_output, monkeypatch):
     assert airports["YWG"]["properties"]["Name"] == "Winnipeg Airport"
     assert airports["YWG"]["geometry"]["coordinates"] == [2, 2]
     assert airports["CUN"]["properties"]["destinations"] == 2
-    # St. John's has no routes out that month, so it isn't drawn, but its problem gets the latest month's place.
-    assert "YYT" not in airports
+    # St. John's has no routes out that month, but keeps the latest month's place, and so does its problem.
+    assert airports["YYT"]["properties"]["destinations"] == 0
     assert read_json(local_output, "2026/10/problems.json") == [
         {**lost, "airport_name": "St. John's International Airport", "coordinates": [5, 5]}
     ]

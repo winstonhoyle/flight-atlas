@@ -15,6 +15,7 @@ import {
   airportHeading,
   airportName,
   airportTitle,
+  branded,
   fliesFromAbroad,
   homeHeading,
   inAmericas,
@@ -22,15 +23,20 @@ import {
   routeHeading,
   routeTitle,
 } from "../src/i18n/pageText.js";
-import { distanceMiles } from "../src/utils/distance.js";
+import { distanceMiles } from "../src/utils/geo.js";
+import { groupBy } from "../src/utils/groupBy.js";
+import { errorsUrl, monthKey, parseMonthKey } from "../src/utils/monthLinks.js";
+import { uniqueRoutes } from "../src/utils/routeDiff.js";
+import { serviceLabels } from "../src/utils/routeRows.js";
+import { airlinesOnPair } from "./rankChanges.js";
 
 const SITE_NAME = "Flight Atlas";
 
 /** The data month, `{ year, month }`, in the page's language: "November 2026". */
-const monthText = ({ tag }, { year, month }) => monthLabel(tag, year, month);
+export const monthText = ({ tag }, { year, month }) => monthLabel(tag, year, month);
 
 /** The data month's first day, for `lastmod` and `dateModified`. */
-export const monthStart = ({ year, month }) => `${year}-${String(month).padStart(2, "0")}-01`;
+export const monthStart = (month) => `${monthKey(month)}-01`;
 
 /** "Southwest, Delta and American" in the page's language. */
 const andList = ({ tag }, items) =>
@@ -49,7 +55,7 @@ const updated = (i18n, month) =>
 /** The translator pages use when none is given. */
 export const ENGLISH = translator({}, DEFAULT_LOCALE);
 
-const escapeHtml = (text) =>
+export const escapeHtml = (text) =>
   String(text)
     .replaceAll("&", "&amp;")
     .replaceAll("<", "&lt;")
@@ -66,10 +72,6 @@ export const firstPerIata = (features) => {
     return true;
   });
 };
-
-/** A routes.json row as an [airline, src, dst] row per airline; a code's `:s`/`:c`/`:sc` marker is dropped. */
-export const legsOf = (pairs) =>
-  pairs.flatMap(([src, dst, codes]) => codes.map((code) => [code.split(":")[0], src, dst]));
 
 const PUBLISHER = {
   "@type": "Organization",
@@ -125,11 +127,20 @@ const destinations = ({ tn }, n) => tn("{n} destination", "{n} destinations", n)
 /** Airports with fewer destinations stay out of the sitemap and search results. */
 export const MIN_INDEXED_DESTINATIONS = 3;
 
-const link = (href, text) => `<a href="${href}">${escapeHtml(text)}</a>`;
-const list = (items, tag = "ul") =>
+export const link = (href, text) => `<a href="${href}">${escapeHtml(text)}</a>`;
+export const list = (items, tag = "ul") =>
   `<${tag}>${items.map((item) => `<li>${item}</li>`).join("")}</${tag}>`;
+/** "Boston Logan (BOS)", or the code alone for an airport with no name. */
+export const airportText = (iata, names) => (names[iata] ? `${names[iata]} (${iata})` : iata);
 const airportLink = (iata, names, i18n) =>
-  names[iata] ? link(i18n.href(`/${iata}`), `${names[iata]} (${iata})`) : escapeHtml(iata);
+  names[iata] ? link(i18n.href(`/${iata}`), airportText(iata, names)) : escapeHtml(iata);
+/** An airline's page, or its map in the months of `query`. */
+export const airlineLink = (code, airlines, i18n, query = "") =>
+  airlines[code]
+    ? link(escapeHtml(`${i18n.href(`/airline/${code}`)}${query}`), airlines[code])
+    : escapeHtml(code);
+const articleRoute = ({ slug }) => `/blog/${slug}`;
+const articleLink = (article) => link(articleRoute(article), article.title);
 const byText = (a, b) => a.text.localeCompare(b.text);
 const byCount = (a, b) => b.count - a.count || byText(a, b);
 
@@ -174,13 +185,37 @@ const languageLinks = (route, { locale }) =>
       : `<a href="${withLocale(route, l)}" hreflang="${LOCALE_TAGS[l]}" lang="${LOCALE_TAGS[l]}">${LOCALE_NAMES[l]}</a>`,
   ).join(" · ")}</p>`;
 
-const section = (heading, summary, body, route, i18n, tag = "h2") =>
-  `<section id="about" class="about"><${tag}>${escapeHtml(heading)}</${tag}>${summary ? `<p>${escapeHtml(summary)}</p>` : ""}${body}` +
-  `<p>${link(i18n.href("/airports"), i18n.t("All airports"))} · ${link(i18n.href("/airlines"), i18n.t("All airlines"))} · ${link(i18n.href("/rankings"), i18n.t("Airport rankings"))} · ${link(i18n.href("/"), i18n.t("Flight route map"))} · ${link(i18n.href("/about"), i18n.t("About Flight Atlas"))}</p>` +
-  `${languageLinks(route, i18n)}</section>`;
+/** The links every page ends with. */
+const footerLinks = (i18n) => [
+  link(i18n.href("/airports"), i18n.t("All airports")),
+  link(i18n.href("/airlines"), i18n.t("All airlines")),
+  link(i18n.href("/rankings"), i18n.t("Airport rankings")),
+  link(i18n.href("/"), i18n.t("Flight route map")),
+  link(i18n.href("/about"), i18n.t("About Flight Atlas")),
+  ...(i18n.blog ? [link("/blog", "Blog")] : []),
+];
+
+/** The bar at the top of every page but the map's, which the map fills. */
+const siteHeader = (i18n) =>
+  `<header><div class="wrap"><a class="home" href="${i18n.href("/")}"><img src="/logo-mark.svg" alt="" width="40" height="40">${SITE_NAME}</a>` +
+  `<nav aria-label="${escapeHtml(i18n.t("Main"))}">${link(i18n.href("/"), i18n.t("Map"))}${link(i18n.href("/airports"), i18n.t("Airports"))}${link(i18n.href("/airlines"), i18n.t("Airlines"))}${i18n.blog ? link("/blog", "Blog") : ""}</nav></div></header>`;
+
+/** The footer of every page, with `end` after the links. */
+const siteFooter = (i18n, end) =>
+  `<footer><div class="wrap"><p class="home">${SITE_NAME}</p>${list(footerLinks(i18n))}${end}</div></footer>`;
+
+/** A page's text. With an H1 it is the whole page, under the site's bar; with an H2 it follows the map. */
+const section = (heading, summary, body, route, i18n, tag = "h2") => {
+  const text = `<section id="about" class="about"><${tag}>${escapeHtml(heading)}</${tag}>${summary ? `<p>${escapeHtml(summary)}</p>` : ""}${body}</section>`;
+  const footer = siteFooter(i18n, languageLinks(route, i18n));
+  return tag === "h1"
+    ? `<div class="site">${siteHeader(i18n)}<main>${text}</main>${footer}</div>`
+    : `<div class="site" id="list">${text}${footer}</div>`;
+};
 
 /** A page's fields in a language; `route` is its path without the language prefix. */
 const page = (i18n, route, fields) => ({
+  blog: i18n.blog,
   route,
   locale: i18n.locale,
   tag: i18n.tag,
@@ -244,6 +279,12 @@ const airlineAnswer = (i18n, airline, airports, abroad, month) => {
       );
 };
 
+/** The articles that name an airport or airline, for its English page. */
+const newsPart = (articles) =>
+  articles.length
+    ? `<div class="articles"><h3>In the news</h3>${list(articles.map(articleLink))}</div>`
+    : "";
+
 /** The airports at one end (1 for the origin, 2 for the destination) of these rows, with the airlines on each. */
 const airportsAt = (rows, end, names) =>
   [
@@ -269,27 +310,64 @@ const airportAirlines = (items, names, airlines, i18n) =>
   );
 
 /** `/changes/2026-11`: the route changes into that month. */
-const changesRoute = (month) => `/changes/${monthStart(month).slice(0, 7)}`;
+const changesRoute = (month) => `/changes/${monthKey(month)}`;
 
-/** One row per airline and pair of airports: a route listed from both ends counts once. */
-const uniqueRoutes = (rows) => {
-  const seen = new Set();
-  return rows.filter(([airline, src, dst]) => {
-    const key = [airline, ...[src, dst].sort()].join("|");
-    return !seen.has(key) && seen.add(key);
-  });
-};
+/** "Atlanta (ATL) – Boston (BOS), Seasonal". */
+const routeText = ([, src, dst, service], names, i18n) =>
+  `${airportLink(src, names, i18n)} – ${airportLink(dst, names, i18n)}${
+    service ? `, ${escapeHtml(serviceLabels(i18n.t)[service])}` : ""
+  }`;
 
 /** "Delta Air Lines: Atlanta (ATL) – Boston (BOS)" for each route, by airline. */
-const changeItems = (rows, names, airlines, i18n) =>
+const changeItems = (rows, names, airlines, i18n, note = () => "") =>
   list(
     rows
-      .map(([airline, src, dst]) => ({ src, dst, text: airlines[airline] ?? airline }))
-      .sort((a, b) => byText(a, b) || a.src.localeCompare(b.src))
-      .map(
-        ({ text, src, dst }) =>
-          `${escapeHtml(text)}: ${airportLink(src, names, i18n)} – ${airportLink(dst, names, i18n)}`,
+      .map((row) => ({ row, text: airlines[row[0]] ?? row[0] }))
+      .sort((a, b) => byText(a, b) || a.row[1].localeCompare(b.row[1]))
+      .map(({ row, text }) => `${escapeHtml(text)}: ${routeText(row, names, i18n)}${note(row)}`),
+  );
+
+/** Routes counted as neither new nor lost, with why: `items` are `{ row, … }` and `note` ends each one's line. */
+const uncountedPart = (heading, explanation, items, note, names, airlines, i18n) => {
+  const byRow = new Map(items.map((item) => [item.row, item]));
+  return items.length
+    ? `<h2>${escapeHtml(heading)}</h2><p>${escapeHtml(explanation)}</p>` +
+        changeItems([...byRow.keys()], names, airlines, i18n, (row) => `: ${note(byRow.get(row))}`)
+    : "";
+};
+
+const waitingPart = (waiting, names, airlines, i18n) =>
+  uncountedPart(
+    i18n.t("Listed by one airport"),
+    i18n.t(
+      "The Wikipedia pages of these routes’ two airports disagree, so they are counted as neither new nor lost.",
+    ),
+    waiting,
+    ({ listedBy, since }) =>
+      escapeHtml(
+        i18n.t("listed by {airport} only, since {month}", {
+          airport: listedBy,
+          month: monthText(i18n, since),
+        }),
       ),
+    names,
+    airlines,
+    i18n,
+  );
+
+const unreadablePart = (heading, explanation, unreadable, month, names, airlines, i18n) =>
+  uncountedPart(
+    heading,
+    explanation,
+    unreadable,
+    ({ airport }) =>
+      link(
+        escapeHtml(i18n.href(errorsUrl(airport, month))),
+        i18n.t("problem at {airport}", { airport }),
+      ),
+    names,
+    airlines,
+    i18n,
   );
 
 /** "3 new routes and 1 dropped route since October 2026." */
@@ -335,6 +413,7 @@ export const changesPage = (changes, names = {}, airlines = {}, i18n = ENGLISH) 
   const title = `${heading} | ${SITE_NAME}`;
   const added = uniqueRoutes(changes.added);
   const lost = uniqueRoutes(changes.lost);
+  const unreadable = (change) => (changes.unreadable ?? []).filter((u) => u.change === change);
   const summary = changeSummary(i18n, added, lost, changes.from);
   const part = (label, rows) =>
     rows.length
@@ -350,7 +429,32 @@ export const changesPage = (changes, names = {}, airlines = {}, i18n = ENGLISH) 
     section: section(
       heading,
       summary,
-      part("New routes", added) + part("Lost routes", lost) + source(i18n),
+      part("New routes", added) +
+        part("Lost routes", lost) +
+        unreadablePart(
+          t("Listed now, unreadable before"),
+          t(
+            "A problem on a Wikipedia page may have hidden these routes the month before, so they aren’t counted as new.",
+          ),
+          unreadable("added"),
+          changes.from,
+          names,
+          airlines,
+          i18n,
+        ) +
+        unreadablePart(
+          t("Listed before, unreadable now"),
+          t(
+            "These routes were listed before, but a problem on a Wikipedia page may hide them this month, so they aren’t counted as lost.",
+          ),
+          unreadable("lost"),
+          changes.to,
+          names,
+          airlines,
+          i18n,
+        ) +
+        waitingPart(changes.waiting ?? [], names, airlines, i18n) +
+        source(i18n),
       route,
       i18n,
       "h1",
@@ -485,7 +589,7 @@ export const airportPage = (
   names = {},
   airlines = {},
   i18n = ENGLISH,
-  { month, inbound = [], nearby = [], changes = null } = {},
+  { month, inbound = [], nearby = [], changes = null, news = [] } = {},
 ) => {
   const { t, tn } = i18n;
   const route = `/${p.IATA}`;
@@ -500,8 +604,7 @@ export const airportPage = (
     .map(([code, dsts]) => ({ code, count: dsts.size, text: airlines[code] ?? code }))
     .sort(byCount);
   const airlineDestinations = byAirline.map(
-    ({ code, count, text }) =>
-      `${airlines[code] ? link(i18n.href(`/airline/${code}`), text) : escapeHtml(text)}: ${destinations(i18n, count)}`,
+    ({ code, count }) => `${airlineLink(code, airlines, i18n)}: ${destinations(i18n, count)}`,
   );
   const byDestination = airportsAt(routes, 2, names);
   const byOrigin = airportsAt(inbound, 1, names);
@@ -605,19 +708,20 @@ export const airportPage = (
       p.destinations,
       { airport: p.Name },
     ),
-    section: routes.length
-      ? section(
-          heading,
-          "",
-          `${questions(qas)}${
-            nearby.length
-              ? `<h3>${escapeHtml(t("Nearby airports"))}</h3>${list(nearby.map((code) => airportLink(code, names, i18n)))}`
-              : ""
-          }${source(i18n, p.url)}`,
-          route,
-          i18n,
-        )
-      : "",
+    section:
+      routes.length || news.length
+        ? section(
+            heading,
+            "",
+            `${questions(qas)}${newsPart(news)}${
+              nearby.length
+                ? `<h3>${escapeHtml(t("Nearby airports"))}</h3>${list(nearby.map((code) => airportLink(code, names, i18n)))}`
+                : ""
+            }${source(i18n, p.url)}`,
+            route,
+            i18n,
+          )
+        : "",
     data: graph(
       i18n,
       url,
@@ -658,7 +762,7 @@ export const airlinePage = (
   routes = [],
   names = {},
   i18n = ENGLISH,
-  { month, coords = {}, changes = null } = {},
+  { month, coords = {}, changes = null, news = [] } = {},
 ) => {
   const { t, tn } = i18n;
   const route = `/airline/${code}`;
@@ -732,9 +836,10 @@ export const airlinePage = (
     summary: t("The direct routes {airline} flies from airports in the Americas.", {
       airline: name,
     }),
-    section: routes.length
-      ? section(heading, "", `${questions(qas)}${source(i18n)}`, route, i18n)
-      : "",
+    section:
+      routes.length || news.length
+        ? section(heading, "", `${questions(qas)}${newsPart(news)}${source(i18n)}`, route, i18n)
+        : "",
     data: graph(
       i18n,
       url,
@@ -754,6 +859,108 @@ export const airlinePage = (
         : []),
       ...(qas.length ? [faq(qas)] : []),
     ),
+  });
+};
+
+/** A page for what the newest month doesn't have. The app opens it on `last`, the last snapshot that did. */
+const departedPage = (
+  i18n,
+  route,
+  { name, title, heading, body, crumbs, noindex, last, month, news },
+) => {
+  const summary = i18n.t(
+    "{name} is no longer listed in the {month} data. It was last listed in {last}.",
+    { name, month: monthText(i18n, month), last: monthText(i18n, last) },
+  );
+  return page(i18n, route, {
+    path: route.slice(1),
+    noindex,
+    month: monthKey(last),
+    title,
+    description: summary,
+    heading,
+    summary,
+    section: section(
+      heading,
+      summary,
+      `<h3>${escapeHtml(i18n.t("Routes in {month}", { month: monthText(i18n, last) }))}</h3>${newsPart(news)}${body}`,
+      route,
+      i18n,
+    ),
+    data: graph(i18n, `${SITE_URL}${i18n.href(route)}`, title, month, crumbs),
+  });
+};
+
+/** An airport the newest month doesn't have. `rows` are its routes in `last`, the last snapshot that had it. */
+export const departedAirportPage = (
+  { properties: p, geometry },
+  rows,
+  last,
+  month,
+  names = {},
+  airlines = {},
+  i18n = ENGLISH,
+  news = [],
+) => {
+  const route = `/${p.IATA}`;
+  return departedPage(i18n, route, {
+    name: `${p.Name} (${p.IATA})`,
+    title: airportTitle(i18n, p, geometry.coordinates),
+    heading: airportHeading(i18n, p, geometry.coordinates),
+    body: airportAirlines(airportsAt(rows, 2, names), names, airlines, i18n) + source(i18n, p.url),
+    crumbs: [
+      [i18n.t("All airports"), "/airports"],
+      [p.Name, route],
+    ],
+    noindex: p.destinations < MIN_INDEXED_DESTINATIONS,
+    last,
+    month,
+    news,
+  });
+};
+
+/**
+ * An airline the newest month doesn't have. `rows` are its routes in `last`, the last snapshot that
+ * had it; `current` are every airline's rows in the newest month.
+ */
+export const departedAirlinePage = (
+  code,
+  name,
+  rows,
+  last,
+  current,
+  month,
+  names = {},
+  airlines = {},
+  i18n = ENGLISH,
+  news = [],
+) => {
+  const { t } = i18n;
+  const route = `/airline/${code}`;
+  const coords = Object.fromEntries(
+    last.listed.map((f) => [f.properties.IATA, f.geometry.coordinates]),
+  );
+  const abroad = fliesFromAbroad(rows, coords);
+  const stillFlying = airlinesOnPair(current);
+  const items = uniqueRoutes(rows).map((row) => {
+    const others = stillFlying(row)
+      .map((other) => airlines[other] ?? other)
+      .sort();
+    const now = others.length
+      ? t("still listed: {airlines}", { airlines: andList(i18n, others) })
+      : t("no other airline listed");
+    return `${routeText(row, names, i18n)}: ${escapeHtml(now)}`;
+  });
+  return departedPage(i18n, route, {
+    name,
+    title: airlineTitle(i18n, name, abroad),
+    heading: airlineHeading(i18n, name, code, abroad),
+    body: list(items) + source(i18n),
+    crumbs: [[name, route]],
+    noindex: false,
+    last,
+    month,
+    news,
   });
 };
 
@@ -784,10 +991,10 @@ export const errorsPage = (i18n = ENGLISH) => {
 };
 
 /** Written as 404.html: with it present, the host stops answering unknown paths with index.html. English only. */
-export const notFoundPage = () => {
+export const notFoundPage = (i18n = ENGLISH) => {
   const route = "/404";
   const title = `Page not found | ${SITE_NAME}`;
-  return page(ENGLISH, route, {
+  return page(i18n, route, {
     path: "404",
     noApp: true,
     noindex: true,
@@ -800,7 +1007,7 @@ export const notFoundPage = () => {
       "There's no page at this address. Check the airport code, or pick an airport on the map.",
       "",
       route,
-      ENGLISH,
+      i18n,
       "h1",
     ),
     data: {
@@ -813,7 +1020,7 @@ export const notFoundPage = () => {
 };
 
 /** A plain page of lists; the app would send it home. `body` is its HTML. */
-const directoryPage = (i18n, route, heading, description, summary, body) => {
+const directoryPage = (i18n, route, heading, description, summary, body, fields = {}) => {
   const title = `${heading} | ${SITE_NAME}`;
   return page(i18n, route, {
     path: route.slice(1),
@@ -828,7 +1035,229 @@ const directoryPage = (i18n, route, heading, description, summary, body) => {
       name: title,
       url: `${SITE_URL}${i18n.href(route)}`,
     }),
+    ...fields,
   });
+};
+
+const SMALL_WORDS = /^(a|an|and|as|at|but|by|for|from|in|no|nor|of|on|or|per|the|to|vs|with)$/;
+
+/** "Norse's Routes, and Who Still Flies Them", for search results; the H1 stays in sentence case. */
+const titleCase = (text) =>
+  text
+    .split(" ")
+    .map((word, i) =>
+      i && SMALL_WORDS.test(word) ? word : word.replace(/^\p{Ll}/u, (c) => c.toUpperCase()),
+    )
+    .join(" ");
+
+const longDate = (date) =>
+  new Intl.DateTimeFormat(ENGLISH.tag, { dateStyle: "long", timeZone: "UTC" }).format(
+    new Date(date),
+  );
+
+const time = (date) => `<time datetime="${date}">${longDate(date)}</time>`;
+
+/** Articles as `{ slug, title, description, date, draft }`, as cards with their dates and summaries. */
+const articleCards = (articles) =>
+  `<ul class="cards">${articles
+    .map(
+      (a) =>
+        `<li><p class="eyebrow">${a.draft ? "Draft · " : ""}${time(a.date)}</p><h3>${articleLink(a)}</h3><p>${escapeHtml(a.description)}</p><p class="more" aria-hidden="true">Read article</p></li>`,
+    )
+    .join("")}</ul>`;
+
+/** Routes fanning out from one airport: decoration for the `/blog` hero. */
+const ROUTE_ART = (() => {
+  const [x, y] = [70, 190];
+  const ends = [
+    [150, 50],
+    [235, 95],
+    [290, 30],
+    [350, 135],
+    [420, 65],
+    [455, 185],
+    [300, 225],
+  ];
+  const arcs = ends.map(
+    ([a, b]) => `<path d="M${x} ${y}Q${(x + a) / 2} ${Math.min(y, b) - 45} ${a} ${b}"/>`,
+  );
+  const dots = [[x, y, 9], ...ends].map(
+    ([a, b, r = 5]) => `<circle cx="${a}" cy="${b}" r="${r}"/>`,
+  );
+  return `<svg class="art" viewBox="0 0 480 250" aria-hidden="true">${arcs.join("")}${dots.join("")}</svg>`;
+})();
+
+/** A blog page: the site's bar, a hero with the heading, `body`, a way to the map, and the footer. */
+const blogSection = (i18n, heading, summary, meta, body) =>
+  `<section id="about" class="site blog">` +
+  siteHeader(i18n) +
+  `<div class="hero"><div class="wrap"><h1>${escapeHtml(heading)}</h1>${summary ? `<p class="lead">${escapeHtml(summary)}</p>` : ""}${meta}</div></div>` +
+  `<main class="wrap">${body}</main>` +
+  `<div class="band"><div class="wrap"><h2>See where every airport flies</h2><p>Pick an airport or airline on the map to see its nonstop routes.</p>` +
+  `<p class="actions"><a class="button" href="/">Open the route map</a><a class="button quiet" href="/about">How the data is made</a></p></div></div>` +
+  siteFooter(i18n, source(i18n)) +
+  `</section>`;
+
+/** Where feed readers and search engines find new articles. */
+const FEED = "/blog/rss.xml";
+
+/** What an article is about, as structured data that points at the pages with the same names. */
+const entities = (type, codes, names, base) =>
+  codes
+    .filter((code) => names[code])
+    .map((code) => ({
+      "@type": type,
+      name: names[code],
+      iataCode: code,
+      url: `${SITE_URL}${base}${code}`,
+    }));
+
+/** `/blog/<slug>`, in English only. `article` comes from `loadBlog`, `others` are the rest of them. A draft is kept out of search. */
+export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, others = []) => {
+  const { title: heading, description, date, updated, author, sources } = article;
+  const route = articleRoute(article);
+  const url = `${SITE_URL}${route}`;
+  const title = branded(titleCase(heading));
+  const locales = [DEFAULT_LOCALE];
+  const related = [
+    ...article.airlines.map((code) => airlineLink(code, airlines, i18n)),
+    ...article.airports.map((code) => airportLink(code, names, i18n)),
+  ];
+  const meta = [
+    ...(article.draft ? ["Draft"] : []),
+    `By ${escapeHtml(author)}`,
+    `Published ${time(date)}`,
+    ...(updated !== date ? [`Updated ${time(updated)}`] : []),
+  ];
+  return page(i18n, route, {
+    path: route.slice(1),
+    noApp: true,
+    locales,
+    noindex: article.draft,
+    feed: FEED,
+    published: date,
+    lastmod: updated,
+    title,
+    description,
+    heading,
+    summary: description,
+    section: blogSection(
+      i18n,
+      heading,
+      description,
+      `<p class="meta">${meta.join(" · ")}</p>`,
+      `<article>${article.html}` +
+        (sources.length
+          ? `<h2>Sources</h2>${list(sources.map((source) => link(escapeHtml(source), source)))}`
+          : "") +
+        (related.length ? `<h2>Airlines and airports</h2>${list(related)}` : "") +
+        `</article>${others.length ? `<h2>More articles</h2>${articleCards(others.slice(0, 3))}` : ""}`,
+    ),
+    data: graph(
+      i18n,
+      url,
+      title,
+      null,
+      [
+        ["Blog", "/blog"],
+        [heading, route],
+      ],
+      {
+        "@type": "BlogPosting",
+        headline: heading,
+        description,
+        datePublished: date,
+        dateModified: updated,
+        author: author === AUTHOR.name ? AUTHOR : { "@type": "Person", name: author },
+        publisher: PUBLISHER,
+        image: `${SITE_URL}/og-image.png`,
+        url,
+        mainEntityOfPage: url,
+        inLanguage: i18n.tag,
+        isPartOf: { "@type": "Blog", name: "Flight Atlas blog", url: `${SITE_URL}/blog` },
+        about: [
+          ...entities("Airline", article.airlines, airlines, "/airline/"),
+          ...entities("Airport", article.airports, names, "/"),
+        ],
+        ...(sources.length && { citation: sources }),
+      },
+      ...(article.questions.length ? [faq(article.questions)] : []),
+    ),
+  });
+};
+
+const BLOG_SUMMARY = "Changes in the nonstop routes of the Americas, from each month’s data.";
+
+/** `/blog`: every article by month, newest first. English only. */
+export const blogPage = (articles, i18n = ENGLISH) =>
+  directoryPage(i18n, "/blog", "Blog", BLOG_SUMMARY, BLOG_SUMMARY, "", {
+    lastmod: articles
+      .map((a) => a.updated)
+      .sort()
+      .at(-1),
+    locales: [DEFAULT_LOCALE],
+    feed: FEED,
+    section: blogSection(
+      i18n,
+      "Flight Atlas Blog",
+      "",
+      ROUTE_ART,
+      [...groupBy(articles, (a) => a.date.slice(0, 7))]
+        .map(
+          ([month, posts]) =>
+            `<h2>${monthText(i18n, parseMonthKey(month))}</h2>${articleCards(posts)}`,
+        )
+        .join(""),
+    ),
+  });
+
+/** `/blog/rss.xml`: each article's summary and link. */
+export const rssXml = (articles) => {
+  const items = articles.map((a) => {
+    const url = `${SITE_URL}${articleRoute(a)}`;
+    return `  <item>
+    <title>${escapeHtml(a.title)}</title>
+    <link>${url}</link>
+    <guid>${url}</guid>
+    <pubDate>${new Date(a.date).toUTCString()}</pubDate>
+    <description>${escapeHtml(a.description)}</description>
+  </item>
+`;
+  });
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
+<channel>
+  <title>${SITE_NAME} blog</title>
+  <link>${SITE_URL}/blog</link>
+  <description>${escapeHtml(BLOG_SUMMARY)}</description>
+  <language>en</language>
+  <atom:link href="${SITE_URL}${FEED}" rel="self" type="application/rss+xml"/>
+${items.join("")}</channel>
+</rss>
+`;
+};
+
+const DAY = 24 * 60 * 60 * 1000;
+
+/** `/news-sitemap.xml`: the articles of the last two days, as Google News asks. */
+export const newsXml = (articles, now = Date.now()) => {
+  const urls = articles
+    .filter(({ date }) => Date.parse(date) <= now && now - Date.parse(date) < 3 * DAY)
+    .map(
+      (a) => `  <url>
+    <loc>${SITE_URL}${articleRoute(a)}</loc>
+    <news:news>
+      <news:publication><news:name>${SITE_NAME}</news:name><news:language>${ENGLISH.tag}</news:language></news:publication>
+      <news:publication_date>${a.date}</news:publication_date>
+      <news:title>${escapeHtml(a.title)}</news:title>
+    </news:news>
+  </url>
+`,
+    );
+  return `<?xml version="1.0" encoding="UTF-8"?>
+<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:news="http://www.google.com/schemas/sitemap-news/0.9">
+${urls.join("")}</urlset>
+`;
 };
 
 /** Every airport with a page, alphabetically. */
@@ -940,7 +1369,7 @@ export const nearestAirports = (features, n = 5) =>
   );
 
 /** The home page: the app's own head tags in this language, and links to the busiest airports after #root. */
-export const homePage = (airports = [], i18n = ENGLISH, count = 30) => {
+export const homePage = (airports = [], i18n = ENGLISH, count = 30, articles = []) => {
   const { t } = i18n;
   const description = t(
     "A flight route map of every direct flight between airports in the Americas. Pick an airport to see where it flies nonstop and which airlines fly each route.",
@@ -965,7 +1394,10 @@ export const homePage = (airports = [], i18n = ENGLISH, count = 30) => {
                 ({ properties: p }) =>
                   `${link(i18n.href(`/${p.IATA}`), `${p.Name} (${p.IATA})`)}: ${destinations(i18n, p.destinations)}`,
               ),
-          ),
+          ) +
+            (articles.length
+              ? `<div class="articles"><h2>Latest articles</h2>${list(articles.slice(0, 3).map(articleLink))}</div>`
+              : ""),
           "/",
           i18n,
         )
@@ -1011,6 +1443,16 @@ export const renderPage = (template, page) => {
     `<meta http-equiv="content-language" content="${page.tag}" />`,
     `<meta property="og:locale" content="${OG_LOCALES[page.locale]}" />`,
   ];
+  if (page.published) {
+    html = setAttr(html, /(<meta\s+property="og:type"\s+content=")[^"]*(")/, "article");
+    tags.push(
+      `<meta property="article:published_time" content="${page.published}" />`,
+      `<meta property="article:modified_time" content="${page.lastmod}" />`,
+    );
+  }
+  if (page.feed) {
+    tags.push(`<link rel="alternate" type="application/rss+xml" href="${SITE_URL}${page.feed}" />`);
+  }
   if (page.noindex) tags.push('<meta name="robots" content="noindex" />');
   else {
     for (const l of page.locales ?? LOCALES) {
@@ -1029,7 +1471,7 @@ export const renderPage = (template, page) => {
   }
   return html.replace(
     '<div id="root"></div>',
-    `<div id="root"><main><h1>${escapeHtml(page.heading)}</h1><p>${escapeHtml(page.summary)}</p></main></div>${page.section ?? ""}`,
+    `<div id="root"${page.month ? ` data-month="${page.month}"` : ""}${page.blog ? " data-blog" : ""}><main><h1>${escapeHtml(page.heading)}</h1><p>${escapeHtml(page.summary)}</p></main></div>${page.section ?? ""}`,
   );
 };
 
@@ -1133,7 +1575,7 @@ export const aboutPage = (i18n = ENGLISH, stats = null) => {
 };
 
 /** /llms.txt: the about text and the site's URL patterns, in English, for AI assistants. */
-export const llmsTxt = (stats = null) => {
+export const llmsTxt = (stats = null, articles = []) => {
   const markdown = (text) =>
     text
       .replace("{errors}", `[data problems](${SITE_URL}/errors)`)
@@ -1151,10 +1593,10 @@ ${parts.map(([heading, sentences]) => `## ${heading}\n\n${sentences.map(markdown
 - [All airports](${SITE_URL}/airports): every airport with a page
 - Airport: ${SITE_URL}/ATL (IATA code), with its nonstop destinations and airlines
 - Airline: ${SITE_URL}/airline/DL (IATA code), with every airport it flies nonstop from
-- Languages: English at /, Spanish at /es/, French at /fr/, Portuguese at /pt/
+${articles.length ? `- [Blog](${SITE_URL}/blog): articles on route changes, with a feed at ${SITE_URL}${FEED}\n` : ""}- Languages: English at /, Spanish at /es/, French at /fr/, Portuguese at /pt/
 - [Sitemap](${SITE_URL}/sitemap.xml)
 
-## API
+${articles.length ? `## Articles\n\n${articles.map((a) => `- [${a.title}](${SITE_URL}${articleRoute(a)}), ${a.date}: ${a.description}`).join("\n")}\n\n` : ""}## API
 
 - [API reference](${SITE_URL}/docs): free JSON API, no key; \`/airports\`, \`/airlines\`, \`/routes\`, \`/available_months\` and \`/problems\` at https://api.flightatlas.io
 - [OpenAPI description](${SITE_URL}/openapi.yaml)
@@ -1164,7 +1606,7 @@ ${parts.map(([heading, sentences]) => `## ${heading}\n\n${sentences.map(markdown
 
 /** Each route in every language it has, with links to its other languages. `locales` limits one to fewer. */
 export const sitemapXml = (entries, lastmod) => {
-  const urls = entries.flatMap(({ route, locales = LOCALES }) =>
+  const urls = entries.flatMap(({ route, locales = LOCALES, lastmod: own = lastmod }) =>
     locales.map((locale) => {
       const links = alternates(route, locales)
         .map(
@@ -1172,7 +1614,7 @@ export const sitemapXml = (entries, lastmod) => {
             `\n    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`,
         )
         .join("");
-      return `  <url>\n    <loc>${SITE_URL}${withLocale(route, locale)}</loc>\n    <lastmod>${lastmod}</lastmod>${locales.length > 1 ? links : ""}\n  </url>`;
+      return `  <url>\n    <loc>${SITE_URL}${withLocale(route, locale)}</loc>\n    <lastmod>${own}</lastmod>${locales.length > 1 ? links : ""}\n  </url>`;
     }),
   );
   return `<?xml version="1.0" encoding="UTF-8"?>
@@ -1192,6 +1634,7 @@ export const redirectRules = (locales = LOCALES, routes = []) => {
     ["/assets/*", "/assets/:splat", 200],
     ["/airline/:code", "/airline/:code", 200],
     ["/changes/:month", "/changes/:month", 200],
+    ["/blog/:slug", "/blog/:slug", 200],
     // shortcut: one static rule per route page; Pages allows 2,000. Past that, give every route a page and one dynamic rule.
     ...routes.map(([src, dst]) => [`/${src}/${dst}`, `/${src}/${dst}`, 200]),
     ...others.flatMap((l) => [

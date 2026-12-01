@@ -16,7 +16,7 @@ where `var()` doesn't work, reads them with `tokenValue()` from `app/src/styles/
 Check before review:
 
 ```sh
-grep -rnE '#[0-9a-fA-F]{3,8}\b|rgba?\(' app/src --include=*.ts --include=*.tsx --include=*.css | grep -v -e styles/tokens.css -e '\.test\.'
+grep -rnE '#[0-9a-fA-F]{3,8}\b|rgba?\(' app/src app/scripts --include=*.ts --include=*.tsx --include=*.js --include=*.css | grep -v -e styles/tokens.css -e '\.test\.'
 ```
 
 The command should print nothing. Tests are left out, since they stand in for tokens the stylesheet defines.
@@ -29,9 +29,11 @@ Each component is three flat files in its feature folder: `Name.tsx`, `Name.modu
 | Folder | What lives there |
 | --- | --- |
 | `app/src/components/common/` | Domain-free building blocks: `Button`, `IconButton`, `Combobox`, `SegmentedControl`, `Panel`, `Dialog`, `ExternalLink` |
-| `app/src/components/atlas/` | The map page: `MapComponent`, `OverlayPanel`, `MonthControls`, `ChangedAirports`, `RouteInfo`, `Legend`, `WelcomeDialog` |
+| `app/src/components/atlas/` | The map page: `MapComponent`, `OverlayPanel`, `MonthControls`, `ChangedAirports`, `RouteInfo`, `Legend`, `ListDialog`, `WelcomeDialog` |
 | `app/src/icons/` | Inline SVG icons |
 | `app/src/i18n/` | The languages, `translator()`, and the catalogs in `locales/*.json`. See [Languages](#languages) |
+| `app/scripts/` | What the build writes around the app: `pages.js` (pages and articles), `blog.js` (reads the articles), `mapBlock.js` and `mapSvg.js` (their maps) |
+| `content/blog/` | The articles, in Markdown. See [Articles](#articles) |
 | `app/src/styles/` | `tokens.css` (every value), `tokens.ts` (reads them from JS), `index.css` (base styles) |
 
 A piece with no knowledge of airports or routes goes in `common/`. When two components start
@@ -51,7 +53,10 @@ does, and components read only roles, so changing what a role looks like is one 
 | `--fa-color-text-muted` | gray-cool-60 `#565c65` | Hints, labels, icon buttons |
 | `--fa-color-surface` | white | Panels, dialogs |
 | `--fa-color-surface-muted` | gray-5 `#f0f0f0` | API request box, hover |
-| `--fa-color-border` | gray-cool-10 `#dfe1e2` | Panel edges |
+| `--fa-color-border` | gray-cool-10 `#dfe1e2` | Panel edges, land on article maps |
+| `--fa-color-hero` | blue-warm-80v `#162e51` | The blog's hero and band, every page's footer |
+| `--fa-color-on-hero` | white | Text on them |
+| `--fa-color-on-hero-muted` | gray-cool-10 `#dfe1e2` | Summaries and dates on them |
 | `--fa-color-scrim` | gray-90 at 50% | Dialog backdrop, the map while a month loads |
 | `--fa-color-primary` | blue-60v `#005ea2` | Buttons, links, selected options |
 | `--fa-color-primary-hover` | blue-warm-70v `#1a4480` | Button hover |
@@ -64,8 +69,9 @@ does, and components read only roles, so changing what a role looks like is one 
 | Role | Value | Used for |
 | --- | --- | --- |
 | `--fa-map-route` | `#64b5f7` | Every drawn route |
-| `--fa-map-route-highlight` | `#004c97` | Hovered airport's routes, the selected route, airport markers when comparing months |
+| `--fa-map-route-highlight` | `#004c97` | Hovered airport's routes, the selected route, airport markers when comparing months, routes and airports on article maps |
 | `--fa-map-marker-stroke` | gray-90 `#1b1b1b` | Airport marker outline |
+| `--fa-map-border` | `#a9aeb1` | Country borders on article maps. Decoration, 1.7:1 on land |
 | `--fa-map-destinations-1` to `-5` | `#ff0000`, `#fc8d59`, `#f2f700`, `#62eb07`, `#047a00` | Airport marker fill, 1 to 10 destinations up to over 100 |
 
 The map keeps its original colors, which aren't USWDS colors. The destinations ramp runs from
@@ -97,13 +103,61 @@ Roboto Mono.
 | `--fa-font-size-xs` | 15px | Spare step |
 | `--fa-font-size-sm` | 16px | Body, panel title |
 | `--fa-font-size-lg` | 22px | Dialog and route info headings |
+| `--fa-font-size-md` | 17px | Article text, hero summary |
+| `--fa-font-size-xl` | 26px | Headings on blog pages |
+| `--fa-font-size-2xl` | 32 to 52px | Blog hero title |
+
+`--fa-measure` (`68ch`) is the widest a line of article text gets. `--fa-article-map-width`
+(`640px`) is the narrowest an article map gets; `WIDTH` in `mapSvg.js` is the same, so its codes stay at 13px.
 
 Sizes are the USWDS theme scale. Weights are `regular` 400, `semibold` 600, and `bold` 700.
 Counts use `font-variant-numeric: tabular-nums` so columns line up.
 
-### Spacing, shape, and layers
+### Spacing
 
-- Spacing is the USWDS unit grid: `--fa-space-05` 4px, `-1` 8px, `-105` 12px, `-2` 16px, `-3` 24px.
+Every margin, padding, gap, inset and focus-ring offset is one of these steps, `0` or `auto`. Nothing
+in between, no negative margins except a step's own (`calc(-1 * var(--fa-space-2))`), and no new step
+without a row here. `app/scripts/spacing.test.js` fails on any other value, and when this table and
+`tokens.css` differ.
+
+| Step | Value | Pixels | Use it for |
+| --- | --- | --- | --- |
+| `--fa-space-2px` | `0.125rem` | 2 | Focus-ring offset, legend rows, an icon against its word |
+| `--fa-space-05` | `0.25rem` | 4 | Between lines that belong together: list rows, a title and its list |
+| `--fa-space-1` | `0.5rem` | 8 | Between an icon and its label, and between related controls; inside controls, above and below |
+| `--fa-space-105` | `0.75rem` | 12 | Floating controls from the screen edge; between a panel's sections |
+| `--fa-space-2` | `1rem` | 16 | Page gutter; inside panels and controls, left and right; between cards |
+| `--fa-space-3` | `1.5rem` | 24 | Inside dialogs and cards; list indent; around tables and maps in text |
+| `--fa-space-5` | `2.5rem` | 40 | Above a section heading |
+| `--fa-space-9` | `clamp(3rem, 7vw, 5rem)` | 48 to 80 | Above and below a full-width band |
+
+The same thing gets the same spacing everywhere:
+
+| Part | Spacing |
+| --- | --- |
+| Page gutter, at every width | `-2` left and right |
+| Floating panel, legend and buttons from the screen edge, at every width | `-105` (the bottom row uses `--fa-map-bottom`) |
+| Panel | `-105` above and below, `-2` left and right, `-105` between sections. The legend is compact: `-1` and `-105` |
+| Dialog, blog card | `-3` on all sides. The bar with a long dialog's Close button: `-105` above and below |
+| Button, language row, loading label | `-1` above and below, `-2` left and right. Blog buttons have `-3` left and right |
+| Menu row | `-1` above and below, `-105` left and right |
+| Table cell | `-1` above and below, `-2` left and right |
+| Icon and label, related controls in a row or column | `-1` |
+| Grid of cards | `-2` |
+| List in text | `-3` indent. A list in columns has it on each item, so every column's bullets clear the column before, and `-2` between columns |
+| Table or map in an article | `-3` above and below; caption `-1` from a map |
+| Section heading in an article or on `/blog` | `-5` above |
+
+Space between siblings is a `gap` where the parent is a flex or grid box. Elements in text use margins,
+and components reset the browser's own to `0`. Phones use the same steps; only `-9` changes with width.
+
+Not spacing, so not in the scale: component widths and heights, hairline borders (1 to 3px), and text
+offsets that follow the font (`text-underline-offset`, `vertical-align`). The API page
+(`app/public/docs.html`) matches Swagger UI's own 20px gutter. Map fitting in `MapComponent.tsx` and
+the geometry inside `mapSvg.js` are pixels on a drawing, so tokens don't reach them.
+
+### Shape and layers
+
 - Radius is `--fa-radius-sm` 2px, `-md` 4px (controls), `-lg` 8px (panels, dialogs), `-pill`.
 - Elevation is the USWDS shadow scale: `--fa-shadow-1` tooltips, `-2` panels and floating buttons, `-3` dialogs.
 - Controls sit above the map: `--fa-z-panel` 1000, `-floating` 1100, `-route-info` 1500, `-dialog` 2000, `-menu` 3000.
@@ -170,6 +224,49 @@ versions of a page together.
 
 How the catalogs work and how to add a language is in [app/README.md](app/README.md#languages).
 
+## Pages
+
+Every static page has the same navy footer (`siteFooter`), and every one but the map's has the same white
+bar with the logo and main links (`siteHeader`), in the page's language. The map fills the screen, so the
+home, airport and airline pages don't scroll and have no bar. Their text, without the footer and articles, is in a
+`Dialog` with `wide`, opened by "List view" in the panel. Its Close button stays at the bottom of the screen. `/errors` is a page of the app
+and has neither. Their styles are the `.site` rules in `index.css`.
+
+- The bar, the text and the footer share one edge, `--fa-page-width` wide. A paragraph is at most `--fa-measure`.
+- The bar stacks on a phone. The footer has the language links, except on the blog, which is in English only.
+- The Blog link shows on English pages, once there is an article.
+
+## Articles
+
+The blog is the one part of the site made to be read, so it has more presence than the map: the
+site's bar, a full-width navy hero, white content, a band that leads to the map, and the site's footer. Its
+styles are the `.blog` rules in `index.css`. No hero photo, author avatar,
+share buttons, pull quotes or motion.
+
+- The hero has the title, the summary and, on an article, the byline and dates. `2xl`, then `md` and
+  `2xs` in `--fa-color-on-hero-muted`.
+- On `/blog` the hero is "Flight Atlas Blog" beside `ROUTE_ART`, a drawing of routes from one airport.
+  It has no summary.
+- `/blog` is a heading per month over cards. A card has the date, title, summary and "Read article",
+  and the whole card is the title's link. Three to a row, one on a phone.
+- An article is one centered column of `md` text, at most `--fa-measure` wide, with `xl` H2s, then
+  sources, the airlines and airports it names, and up to three other articles as cards.
+- The title and headings are in sentence case; the page's `<title>` is in title case.
+- A table has a border, a caption, column headers on `--fa-color-surface-muted`, row lines and no
+  stripes. Numbers are right-aligned (`---:`) and tabular. A wide one scrolls in its own focusable box.
+- A map (the `.map` rules) has land in `--fa-color-border`, decoration at 1.3:1 and on a white sea. Country borders
+  are 1px `--fa-map-border`, solid and behind the routes; there are no state borders or country names. Routes and dots are `--fa-map-route-highlight`, and codes are `3xs` in
+  `--fa-color-text` with a white outline. The SVG has classes and no colors of its own.
+- Dashed means seasonal or charter, never lost. One map shows one kind of change, so added and lost
+  routes are separate maps.
+- The routes under a map are in a closed `<details>`, whose summary is `--fa-target-min` tall.
+- Codes that would overlap are left off, the busiest airports keeping theirs; the list under the map
+  has every route. The caption is below it, `2xs` and muted.
+- Nothing but a table's or map's own box scrolls sideways, down to a 320px screen. Long words and URLs break.
+- Lists are one column. Service is text: "Seasonal".
+- Links in the text are underlined and open in the same tab. Links in the bar and the footer, and the
+  buttons, are at least `--fa-target-min` tall.
+
 ## Writing
 
 UI text, comments, and docs follow the same rules, taken from Wikipedia's
@@ -185,5 +282,5 @@ UI text, comments, and docs follow the same rules, taken from Wikipedia's
 
 | Command | What it checks |
 | --- | --- |
-| `make app-check` | ESLint, Prettier, TypeScript, and unit and component tests |
+| `make app-check` | ESLint, Prettier, TypeScript, the spacing scale, and unit and component tests |
 | `make py-check` | ruff and pytest for the Lambda and the scraper |

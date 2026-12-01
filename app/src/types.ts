@@ -72,4 +72,9 @@ export type MonthOption = {
 export type RouteChange = "added" | "lost";
 
 /** Compares `from` with the later month the map shows. */
-export type Compare = { from: MonthOption; show: RouteChange };
+export type Compare = {
+  from: MonthOption;
+  show: RouteChange;
+  /** Also shows the routes a Wikipedia problem may explain. */
+  unreadable?: boolean;
+};

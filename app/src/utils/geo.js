@@ -1,13 +1,26 @@
-import type { Position } from "geojson";
-import { EARTH_RADIUS_MILES, distanceMiles, toRadians } from "./distance";
+// Plain JS, so scripts/ can use it at build time; the types are in geo.d.ts.
 
-export { distanceMiles };
+const EARTH_RADIUS_MILES = 3958.8;
+const GEODESIC_MIN_MILES = 1000;
+const ARC_SEGMENTS = 32;
+
+const toRadians = (degrees) => (degrees * Math.PI) / 180;
+
+/** Great-circle distance between two [lng, lat] points. */
+export const distanceMiles = ([lng1, lat1], [lng2, lat2]) => {
+  const dLat = toRadians(lat2 - lat1);
+  const dLng = toRadians(lng2 - lng1);
+  const a =
+    Math.sin(dLat / 2) ** 2 +
+    Math.cos(toRadians(lat1)) * Math.cos(toRadians(lat2)) * Math.sin(dLng / 2) ** 2;
+  return 2 * EARTH_RADIUS_MILES * Math.asin(Math.sqrt(a));
+};
 
 /** Points from a to b along the great circle; longitudes run past ±180 so date-line routes stay one line. */
-export const greatCircle = (a: Position, b: Position, segments: number): Position[] => {
+export const greatCircle = (a, b, segments) => {
   const [lng1, lat1, lng2, lat2] = [a[0], a[1], b[0], b[1]].map(toRadians);
   const d = distanceMiles(a, b) / EARTH_RADIUS_MILES;
-  const points: Position[] = [];
+  const points = [];
   for (let i = 0; i <= segments; i++) {
     const f = i / segments;
     const [s, t] =
@@ -22,3 +35,7 @@ export const greatCircle = (a: Position, b: Position, segments: number): Positio
   }
   return points;
 };
+
+/** A route's points as the maps draw it: short routes are straight, longer ones curve. */
+export const routeLine = (a, b) =>
+  greatCircle(a, b, distanceMiles(a, b) > GEODESIC_MIN_MILES ? ARC_SEGMENTS : 1);

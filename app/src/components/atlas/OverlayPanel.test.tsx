@@ -56,6 +56,9 @@ const setup = (selection: {
     compare: selection.compare ?? null,
     setCompare: vi.fn(),
     changeCount: selection.compare ? 2 : null,
+    unreadableCount: 0,
+    unconfirmed: false,
+    currentHref: null as string | null,
     loading: false,
     error: null,
     onRendererChange: vi.fn(),
@@ -202,5 +205,31 @@ describe("OverlayPanel", () => {
     setup({});
     await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
     expect(screen.queryByRole("checkbox", { name: "Draw the map with your GPU" })).toBeNull();
+  });
+
+  it("links a pinned month to the routes now and marks unchecked counts, with Advanced closed", () => {
+    const { rerender } = setup({ months: MONTHS });
+    expect(screen.queryByRole("link", { name: "Routes now" })).toBeNull();
+    rerender({ unconfirmed: true, currentHref: "/airline/F9" });
+    expect(screen.getByRole("link", { name: "Routes now" })).toHaveAttribute("href", "/airline/F9");
+    expect(screen.getByText(/counts are unconfirmed/)).toBeInTheDocument();
+  });
+
+  it("hides unreadable routes unless the reader unchecks the box", async () => {
+    const compare: Compare = { from: MONTHS[1], show: "lost" };
+    const { setCompare, rerender } = setup({ months: MONTHS, compare });
+    rerender({ unreadableCount: 3 });
+    expect(screen.queryByText(/Includes 3 unreadable routes/)).toBeNull();
+    await userEvent.click(screen.getByRole("button", { name: "Advanced" }));
+    const name = /Hide unreadable routes/;
+    rerender({ unreadableCount: 0 });
+    expect(screen.queryByRole("checkbox", { name })).toBeNull();
+    rerender({ unreadableCount: 3 });
+    const box = screen.getByRole("checkbox", { name: "Hide unreadable routes (3)" });
+    expect(box).toBeChecked();
+    await userEvent.click(box);
+    expect(setCompare).toHaveBeenCalledWith({ ...compare, unreadable: true });
+    rerender({ unreadableCount: 3, compare: { ...compare, unreadable: true } });
+    expect(screen.getByText(/Includes 3 unreadable routes/)).toBeInTheDocument();
   });
 });

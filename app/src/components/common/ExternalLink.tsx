@@ -42,8 +42,8 @@ export const ExternalLink = ({
           {lastWord}
           <OpenInNewIcon className={styles.icon} />
         </span>
-      )}{" "}
-      <span className={styles.srOnly}>{t("(opens in a new tab)")}</span>
+      )}
+      <span className={styles.srOnly}> {t("(opens in a new tab)")}</span>
     </a>
   );
 };

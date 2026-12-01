@@ -7,6 +7,10 @@
   color: var(--fa-color-text);
 }
 
+.wide {
+  max-width: min(var(--fa-page-width), calc(100vw - 2 * var(--fa-space-2)));
+}
+
 .dialog::backdrop {
   background: var(--fa-color-scrim);
 }

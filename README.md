@@ -13,6 +13,7 @@ airline and destination tables. Live at [flightatlas.io](https://flightatlas.io)
 | Storage | S3: four JSON files per month | |
 | API | API Gateway, Lambda | [`lambda/`](lambda/README.md) |
 | Frontend | React, TypeScript, and OpenLayers on Cloudflare Pages | [`app/`](app/README.md) |
+| Blog | Markdown articles, built into the site | [`content/blog/`](app/README.md#blog) |
 | Infrastructure | Terraform: AWS resources and Cloudflare DNS records | [`infra/`](infra/README.md) |
 
 How data moves:
@@ -20,7 +21,7 @@ How data moves:
 1. The scraper reads Wikipedia and writes the month's `airports.json`, `airlines.json`, `routes.json` and `problems.json` to `s3://<bucket>/YYYY/MM/`, then rewrites the month list in `snapshots.json`.
 2. The app calls `api.flightatlas.io`, where API Gateway invokes the Lambda.
 3. The Lambda picks the snapshot and returns its file from S3. Cloudflare caches the response.
-4. The app loads a month's airports and routes once and filters routes by airport or airline in the browser. To compare months, it loads both and works out the new and lost routes in the browser too.
+4. The app loads a month's airports and routes once and filters routes by airport or airline in the browser. To compare months, it loads both, and the new and lost routes the site's build confirmed (`/data/changes/<month>.json`).
 
 An EventBridge rule starts the scraper as an ECS Fargate task on the first of each month. It can
 also run locally with `make scrape`.
@@ -30,7 +31,7 @@ to Cloudflare Pages; runs ruff and pytest for the Lambda and the scraper; builds
 container images, pushes them to ECR tagged with the commit SHA, and applies Terraform.
 At 06:00 UTC on the 1st of each month, after the scrape, it also rebuilds and deploys the app alone,
 so the static pages, sitemap and `llms.txt` pick up the new month without a push. After each deploy
-it sends the sitemap's URLs to IndexNow. How the site is set up for search engines and AI
+it sends the URLs that changed to IndexNow. How the site is set up for search engines and AI
 assistants, and what is configured in Cloudflare, Bing and Google, is in
 [app/README.md](app/README.md#search-engines-and-ai-assistants).
 

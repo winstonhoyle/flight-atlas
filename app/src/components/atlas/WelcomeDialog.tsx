@@ -3,6 +3,7 @@ import { Dialog } from "@/components/common/Dialog";
 import { ExternalLink } from "@/components/common/ExternalLink";
 import { useI18n } from "@/i18n/context";
 import { rich } from "@/i18n/rich";
+import { hasBlog } from "@/utils/blog";
 import styles from "./WelcomeDialog.module.css";
 
 type WelcomeDialogProps = {
@@ -39,6 +40,20 @@ export const WelcomeDialog = ({ open, onClose }: WelcomeDialogProps) => {
             ),
             { problems: <a href={href("/errors")}>{t("data problems")}</a> },
           )}
+        </p>
+        {hasBlog() && (
+          <p>
+            Read about new and dropped routes on the <a href="/blog">blog</a>.
+          </p>
+        )}
+        <p>
+          <a href={href("/airports")}>{t("All airports")}</a>
+          {" · "}
+          <a href={href("/airlines")}>{t("All airlines")}</a>
+          {" · "}
+          <a href={href("/rankings")}>{t("Airport rankings")}</a>
+          {" · "}
+          <a href={href("/about")}>{t("About Flight Atlas")}</a>
         </p>
         <p>
           {rich(t("Made by {author}."), {

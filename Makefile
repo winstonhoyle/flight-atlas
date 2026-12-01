@@ -10,7 +10,7 @@ LAMBDA_IMAGE   := $(ECR_REPO):lambda-$(IMAGE_TAG)
 
 BUILD_FLAGS := --provenance=false --platform linux/amd64
 
-.PHONY: app-install app-start app-build app-preview app-check app-test \
+.PHONY: app-install app-start app-build app-preview app-check app-test stories \
 	py-check lambda-run lambda-invoke \
 	containers deploy-containers scrape scrape-check scrape-dry-run tf-init tf-plan tf-apply
 
@@ -34,6 +34,9 @@ app-check: app/node_modules
 
 app-test: app/node_modules
 	cd app && npm run test:run
+
+stories: app/node_modules
+	@cd app && node scripts/stories.js
 
 .venv/.deps: requirements.txt lambda/requirements.txt ecs/requirements.txt
 	test -d .venv || python3 -m venv .venv

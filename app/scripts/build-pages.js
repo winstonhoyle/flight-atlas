@@ -2,49 +2,38 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DEFAULT_LOCALE, LOCALES, translator } from "../src/i18n/translate.js";
-import { routeChanges } from "../src/utils/routeDiff.js";
+import { monthKey } from "../src/utils/monthLinks.js";
+import { groupBy } from "../src/utils/groupBy.js";
+import { BLOG_DIR, loadBlog } from "./blog.js";
+import { loadData } from "./data.js";
 import { INDEXNOW_KEY } from "./indexnow.js";
 import {
   aboutPage,
-  busiestRoutes,
   changesIndexPage,
   changesPage,
+  departedAirlinePage,
+  departedAirportPage,
   airlinePage,
   airlinesPage,
   airportPage,
   airportsPage,
+  articlePage,
+  blogPage,
   errorsPage,
-  firstPerIata,
   homePage,
-  legsOf,
+  newsXml,
   llmsTxt,
-  monthStart,
-  nearestAirports,
   rankingsPage,
   routePage,
   notFoundPage,
   redirectRules,
   renderPage,
+  rssXml,
   sitemapXml,
+  ENGLISH,
 } from "./pages.js";
 
-const API_BASE = process.env.VITE_API_BASE || "https://api.flightatlas.io";
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
-
-const fetchJSON = async (endpoint) => {
-  const res = await fetch(`${API_BASE}${endpoint}`, { signal: AbortSignal.timeout(10000) });
-  if (!res.ok) throw new Error(`HTTP ${res.status} on ${endpoint}`);
-  return res.json();
-};
-
-const groupBy = (rows, key) => {
-  const groups = new Map();
-  for (const row of rows) {
-    if (!groups.has(row[key])) groups.set(row[key], []);
-    groups.get(row[key]).push(row);
-  }
-  return groups;
-};
 
 const LOCALES_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -69,88 +58,63 @@ const write = (file, html) => {
   fs.writeFileSync(file, html);
 };
 
-/** The API's data with the airports and airlines that get pages, its newest month as `{ year, month }` and that month's first day, or null while the API is unavailable. */
-const loadData = async () => {
-  try {
-    const [airports, airlines, routes, months] = await Promise.all([
-      fetchJSON("/airports"),
-      fetchJSON("/airlines"),
-      fetchJSON("/routes"),
-      fetchJSON("/available_months"),
-    ]);
-    const snapshots = months.map((m) => ({ year: Number(m.year), month: Number(m.month) }));
-    const [month] = snapshots;
-    const lastmod = month ? monthStart(month) : new Date().toISOString().slice(0, 10);
-    const listed = firstPerIata(airports.features ?? []);
-    const linked = Object.fromEntries(
-      Object.entries(airlines).filter(([code]) => /^[A-Z0-9]{2,3}$/.test(code)),
-    );
-    const stats = month && {
-      airports: listed.length,
-      airlines: Object.keys(linked).length,
-      month,
-    };
-    const legs = [
-      legsOf(routes),
-      ...(await Promise.all(
-        snapshots
-          .slice(1)
-          .map(async (m) =>
-            legsOf(await fetchJSON(`/routes?year=${m.year}&month=${monthStart(m).slice(5, 7)}`)),
-          ),
-      )),
-    ];
-    // Newest first: each month's changes from the month before it.
-    const history = snapshots.slice(1).map((from, i) => ({
-      from,
-      to: snapshots[i],
-      ...routeChanges(legs[i + 1], legs[i]),
-    }));
-    return {
-      listed,
-      linked,
-      routes,
-      month,
-      stats,
-      lastmod,
-      changes: history[0],
-      history,
-      nearby: nearestAirports(listed),
-      routePages: busiestRoutes(
-        legs[0],
-        Object.fromEntries(listed.map((f) => [f.properties.IATA, true])),
-      ),
-    };
-  } catch (err) {
-    console.warn(`pages: API unavailable (${err.message}); writing the home pages only`);
-    return null;
-  }
-};
-
 /** Every page of the site in one language. */
-const pagesIn = (i18n, data) => {
+const pagesIn = (i18n, data, articles) => {
   const pages = [errorsPage(i18n), aboutPage(i18n, data?.stats)];
+  for (const article of articles) {
+    const others = articles.filter((a) => a !== article);
+    pages.push(articlePage(article, data?.names, data?.airlines, i18n, others));
+  }
+  if (articles.length) pages.push(blogPage(articles, i18n));
   if (!data) return [homePage([], i18n), ...pages];
-  const { listed, linked, month, changes } = data;
-  const names = Object.fromEntries(listed.map((f) => [f.properties.IATA, f.properties.Name]));
-  const coords = Object.fromEntries(listed.map((f) => [f.properties.IATA, f.geometry.coordinates]));
-  const legs = legsOf(data.routes);
-  const bySrc = groupBy(legs, 1);
-  const byDst = groupBy(legs, 2);
-  const byAirline = groupBy(legs, 0);
+  const news = (kind, code) => articles.filter((a) => a[kind].includes(code));
+  const { listed, linked, month, changes, names, airlines, coords } = data;
+  const bySrc = groupBy(data.rows, (r) => r[1]);
+  const byDst = groupBy(data.rows, (r) => r[2]);
+  const byAirline = groupBy(data.rows, (r) => r[0]);
   for (const feature of listed) {
     pages.push(
-      airportPage(feature, bySrc.get(feature.properties.IATA), names, linked, i18n, {
+      airportPage(feature, bySrc.get(feature.properties.IATA), names, airlines, i18n, {
         month,
         inbound: byDst.get(feature.properties.IATA),
         nearby: data.nearby[feature.properties.IATA],
         changes,
+        news: news("airports", feature.properties.IATA),
       }),
     );
   }
   for (const [code, name] of Object.entries(linked)) {
     pages.push(
-      airlinePage(code, name, byAirline.get(code), names, i18n, { month, coords, changes }),
+      airlinePage(code, name, byAirline.get(code), names, i18n, {
+        month,
+        coords,
+        changes,
+        news: news("airlines", code),
+      }),
+    );
+  }
+  for (const { feature, last } of data.departed.airports) {
+    const rows = last.rows.filter((r) => r[1] === feature.properties.IATA);
+    const articlesHere = news("airports", feature.properties.IATA);
+    pages.push(
+      departedAirportPage(feature, rows, last, month, names, airlines, i18n, articlesHere),
+    );
+  }
+  for (const { code, name, last } of data.departed.airlines) {
+    const rows = last.rows.filter((r) => r[0] === code);
+    pages.push(
+      departedAirlinePage(
+        code,
+        name,
+        rows,
+        last,
+        data.rows,
+        month,
+        names,
+        airlines,
+        i18n,
+        news("airlines", code),
+      ),
     );
   }
   if (i18n.locale === DEFAULT_LOCALE) {
@@ -171,7 +135,7 @@ const pagesIn = (i18n, data) => {
       );
     }
   }
-  for (const changes of data.history) pages.push(changesPage(changes, names, linked, i18n));
+  for (const changes of data.history) pages.push(changesPage(changes, names, airlines, i18n));
   if (data.history.length) pages.push(changesIndexPage(data.history, i18n));
   pages.push(airportsPage(listed, i18n));
   pages.push(
@@ -196,18 +160,33 @@ const pagesIn = (i18n, data) => {
       i18n,
     ),
   );
-  return [homePage(listed, i18n), ...pages];
+  return [homePage(listed, i18n, undefined, articles), ...pages];
 };
 
 const main = async () => {
   const template = fs.readFileSync(path.join(DIST, "index.html"), "utf8");
   const data = await loadData();
+  if (!data && process.env.REQUIRE_DATA) {
+    throw new Error("pages: no data, and REQUIRE_DATA is set, so this build must not be deployed");
+  }
+  const drafts = Boolean(process.env.DRAFTS);
+  if (drafts && process.env.REQUIRE_DATA) {
+    throw new Error(
+      "pages: REQUIRE_DATA is for builds that deploy, and drafts must not be deployed",
+    );
+  }
+  const articles = loadBlog(BLOG_DIR, data, {
+    drafts,
+    dropMaps: process.env.GITHUB_EVENT_NAME === "schedule",
+  });
   let count = 0;
   let english = [];
 
   for (const locale of LOCALES) {
-    const i18n = translatorFor(locale);
-    const pages = pagesIn(i18n, data);
+    // The blog is in English only, so no other language links to it.
+    const posts = locale === DEFAULT_LOCALE ? articles : [];
+    const i18n = { ...translatorFor(locale), blog: posts.length > 0 };
+    const pages = pagesIn(i18n, data, posts);
     if (locale === DEFAULT_LOCALE) english = pages;
     for (const page of pages) write(fileFor(locale, page.path), renderPage(template, page));
     // What _redirects serves for /ATL/DFW and /ATL/airline/DL, which have no file of their own.
@@ -215,19 +194,31 @@ const main = async () => {
     write(fileFor(locale, "app"), renderPage(template, shell));
     count += pages.length + 1;
   }
-  write(fileFor(DEFAULT_LOCALE, "404"), renderPage(template, notFoundPage()));
+  write(
+    fileFor(DEFAULT_LOCALE, "404"),
+    renderPage(template, notFoundPage({ ...ENGLISH, blog: articles.length > 0 })),
+  );
+  const published = articles.filter((a) => !a.draft);
+  if (articles.length) write(path.join(DIST, "blog", "rss.xml"), rssXml(published));
+  write(path.join(DIST, "news-sitemap.xml"), newsXml(published));
   fs.writeFileSync(path.join(DIST, "_redirects"), redirectRules(LOCALES, data?.routePages));
 
   const indexed = english.filter((p) => !p.noindex);
   const entries = [
-    ...indexed.map((p) => ({ route: p.route, locales: p.locales })),
+    ...indexed.map((p) => ({ route: p.route, locales: p.locales, lastmod: p.lastmod })),
     { route: "/docs", locales: [DEFAULT_LOCALE] },
   ];
   fs.writeFileSync(
     path.join(DIST, "sitemap.xml"),
     sitemapXml(entries, data?.lastmod ?? new Date().toISOString().slice(0, 10)),
   );
-  fs.writeFileSync(path.join(DIST, "llms.txt"), llmsTxt(data?.stats));
+  for (const { from, to, added, lost, waiting, unreadable } of data?.history ?? []) {
+    write(
+      path.join(DIST, "data", "changes", `${monthKey(to)}.json`),
+      JSON.stringify({ from: monthKey(from), to: monthKey(to), added, lost, waiting, unreadable }),
+    );
+  }
+  fs.writeFileSync(path.join(DIST, "llms.txt"), llmsTxt(data?.stats, published));
   fs.writeFileSync(path.join(DIST, `${INDEXNOW_KEY}.txt`), INDEXNOW_KEY);
   const urls = entries.reduce((n, e) => n + (e.locales ?? LOCALES).length, 0);
   console.log(

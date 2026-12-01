@@ -6,7 +6,7 @@ The scraper builds the monthly data snapshot from English Wikipedia. It reads th
 [Canada](https://en.wikipedia.org/wiki/List_of_airports_in_Canada) (split over sub-pages) and the
 Central American, Caribbean and South American countries and territories in
 [`COUNTRY_LISTS`](create_routes.py) (only rows with an IATA code and their own article), then each airport's "Airlines and destinations" table, and writes four JSON files to
-`YYYY/MM/` in S3:
+`YYYY/MM/` in S3 (the current month in UTC):
 
 | File | Contents |
 | --- | --- |
@@ -49,6 +49,22 @@ clears the month's snapshot first, so routes an airline dropped don't linger.
 The site shows the new snapshot within an hour: the Lambda rereads `snapshots.json` every ten
 minutes, and Cloudflare caches the newest month for an hour (see
 [lambda/README.md](../lambda/README.md#request-flow)).
+
+To scrape again on AWS, as the monthly schedule does, after CI has deployed the scraper:
+
+```bash
+aws ecs run-task --region us-west-1 --cluster flights-cluster \
+  --task-definition flights-scraper --launch-type FARGATE \
+  --network-configuration "$(aws ecs describe-services --region us-west-1 \
+    --cluster flights-cluster --services flight-atlas-service \
+    --query 'services[0].networkConfiguration' --output json)"
+aws logs tail /ecs/flights-scraper --region us-west-1 --follow
+```
+
+Run it before the month ends in UTC: it overwrites the current month. When it has finished, wait ten
+minutes, purge the Cloudflare cache, and run the "Build and Deploy" workflow by hand, so the pages and
+articles are built from the new data rather than a cached copy. An article that names a route the new
+data doesn't have stops the build, so run `DRAFTS=1 make app-build` first and fix what it names.
 
 To try a run against live Wikipedia without touching AWS:
 
@@ -118,6 +134,8 @@ Each of these has a test, against a saved page or a small snippet:
 - Airports without coordinates: skipped, so they can't break the final write.
 - Pages with no "Airlines and destinations" section, or a section that only says "No scheduled flights" (small airstrips): no routes and no problem.
 - A section that describes service in prose with no table (Hilo, Molokai, Lake Charles: "connected to Honolulu by Hawaiian"): a problem on `/errors`. The prose isn't read.
+- An airport whose own page lists no routes, but other pages do: it is in `airports.json` with `destinations` 0, so those routes can be drawn. The app and the build give it no page.
+- Two airports with one IATA code: a listed airport keeps it, unless its page lists no routes and other pages link to the other airport, as Bedwell Harbour does with Calgary/Springbank's `YBW` (`codes_taken`). Sucre's `SRE` goes to Alcantarí, and `JJU` stays with Qaqortoq Airport, not the heliport.
 - List pages whose headings are `IATA code` and `ICAO code` (Uruguay) as well as `IATA` and `ICAO`.
 - Small countries whose list page redirects to a shared Caribbean list (Anguilla, Barbados, Montserrat, Trinidad and Tobago, the Dutch islands): the page can't say whose airport it is, so `icao_country()` tags each airport from its ICAO prefix (`ICAO_COUNTRIES` in `create_routes.py`). Add a prefix there when a new shared page brings a country that has none.
 

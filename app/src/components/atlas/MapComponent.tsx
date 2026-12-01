@@ -24,6 +24,7 @@ import type { Position } from "geojson";
 import { ATTRIBUTION, AMERICAS_EXTENT, MAX_ZOOM, TILE_URL, createView } from "./basemap";
 import { Legend } from "./Legend";
 import { createLayers, layerList, routesExtent, type MapLayers } from "./mapLayers";
+import { ListDialog } from "./ListDialog";
 import { OverlayPanel } from "./OverlayPanel";
 import { ProblemNotice } from "./ProblemNotice";
 import { RouteInfo } from "./RouteInfo";
@@ -34,22 +35,25 @@ import styles from "./MapComponent.module.css";
 import { IconButton } from "@/components/common/IconButton";
 
 import { useAtlasData, useCompareData } from "@/hooks/useAtlasData";
+import { useConfirmedChanges } from "@/hooks/useConfirmedChanges";
 import { useMonths } from "@/hooks/useMonths";
+import { useMonthView } from "@/hooks/useMonthView";
 import { useRenderer } from "@/hooks/useRenderer";
 import { airlineSources, airlinesOn, routesFor, useRoutes } from "@/hooks/useRoutes";
 import { useSelectionUrl } from "@/hooks/useSelectionUrl";
 import { InfoIcon, LanguageIcon } from "@/icons";
-import type {
-  AirlineSummary,
-  Airport,
-  Compare,
-  MonthOption,
-  RouteProperties,
-  RouteRow,
-} from "@/types";
-import { distanceMiles, greatCircle } from "@/utils/geo";
+import type { AirlineSummary, Airport, Compare, RouteProperties, RouteRow } from "@/types";
+import { LIST_HASH, takePageText } from "@/utils/pageText";
+import { routeLine } from "@/utils/geo";
+import { monthsQuery } from "@/utils/monthLinks";
 import { airlineAnchor, errorsUrl } from "@/utils/problems";
-import { changedAirports, changeProblems, routeChanges } from "@/utils/routeChanges";
+import {
+  changedAirports,
+  changeProblems,
+  rawChanges,
+  shownChanges,
+  uniqueRoutes,
+} from "@/utils/routeChanges";
 import { fliesFromAbroad } from "@/i18n/pageText";
 import {
   EMPTY_SELECTION,
@@ -60,8 +64,6 @@ import {
   type SelectionNames,
 } from "@/utils/selectionPath";
 
-const GEODESIC_MIN_MILES = 1000;
-const ARC_SEGMENTS = 32;
 const HIT_TOLERANCE = 8;
 // Roughly half a tooltip's width and its height, in pixels.
 const TOOLTIP_ROOM = [150, 60];
@@ -72,11 +74,7 @@ const animationMs = () => (window.matchMedia("(prefers-reduced-motion: reduce)")
 type RouteMatch = (route: RouteProperties) => boolean;
 
 const routeGeometry = ([a, b]: Position[]) =>
-  new LineString(
-    greatCircle(a, b, distanceMiles(a, b) > GEODESIC_MIN_MILES ? ARC_SEGMENTS : 1).map((p) =>
-      fromLonLat(p),
-    ),
-  );
+  new LineString(routeLine(a, b).map((p) => fromLonLat(p)));
 
 /** The copy of x (one per world wrap) closest to `near`. */
 const nearestCopy = (x: number, near: number) =>
@@ -117,8 +115,10 @@ const airportAt = (map: OlMap, layer: Layer | null, pixel: Pixel, coordinate: Co
   return nearest;
 };
 
-// airports.json leaves out airports with no routes, so only the gray ones have 0.
+// Gray airports, and those whose own page lists no routes though other pages fly there.
 const isUnreadable = (airport: Airport) => airport.properties.destinations === 0;
+
+const pageText = takePageText();
 
 export const MapComponent = () => {
   const i18n = useI18n();
@@ -128,31 +128,56 @@ export const MapComponent = () => {
   const [showLanguages, setShowLanguages] = useState(false);
   const [showWelcome, setShowWelcome] = useState(() => !localStorage.getItem("hasVisited"));
   const [destinationAirport, setDestinationAirport] = useState<Airport | null>(null);
-  const [chosenSnapshot, setChosenSnapshot] = useState<MonthOption | null>(null);
-  const [compare, setCompare] = useState<Compare | null>(null);
   const [hovered, setHovered] = useState<Airport | null>(null);
   // An airport in the URL that isn't on the map, kept to explain why.
   const [unmapped, setUnmapped] = useState("");
+  const [listOpen, setListOpen] = useState(pageText.open);
 
   useEffect(() => {
     localStorage.setItem("hasVisited", "true");
   }, []);
 
   const { months, loading: monthsLoading, error: monthsError } = useMonths();
+  const monthView = useMonthView(months, !monthsLoading);
+  const { chosen: chosenSnapshot, compare, snapshot, view } = monthView;
   const {
     airports: monthAirports,
     routes: monthRows,
     problems: monthProblems,
-    airlines,
+    airlines: monthAirlines,
     loading,
     error: dataError,
   } = useAtlasData(chosenSnapshot);
   const earlier = useCompareData(compare?.from ?? null);
+  const confirmed = useConfirmedChanges(compare?.from ?? null, snapshot, months);
+  // A lost route's airline may be missing from the later month.
+  const airlines = useMemo(
+    () => ({ ...earlier.airlines, ...monthAirlines }),
+    [earlier.airlines, monthAirlines],
+  );
 
-  const changedRows = useMemo(() => {
-    if (!compare || !monthRows || !earlier.routes) return null;
-    return routeChanges(earlier.routes, monthRows)[compare.show];
-  }, [compare, monthRows, earlier.routes]);
+  const changes = useMemo(() => {
+    if (!compare || !monthRows || !earlier.routes || confirmed.loading) return null;
+    return (
+      confirmed.changes ??
+      rawChanges(
+        { routes: earlier.routes, problems: earlier.problems },
+        { routes: monthRows, problems: monthProblems },
+      )
+    );
+  }, [
+    compare,
+    monthRows,
+    monthProblems,
+    earlier.routes,
+    earlier.problems,
+    confirmed.changes,
+    confirmed.loading,
+  ]);
+  const changedRows = useMemo(
+    () => compare && changes && shownChanges(changes, compare),
+    [compare, changes],
+  );
 
   const changed = useMemo(
     () => changedRows && changedAirports(changedRows, monthAirports, earlier.airports),
@@ -163,7 +188,6 @@ export const MapComponent = () => {
   const routeRows = changedRows ?? monthRows;
   // A new route may be missing from the earlier month's data, a lost one from the later month's.
   const problems = compare?.show === "added" ? earlier.problems : monthProblems;
-  const snapshot = chosenSnapshot ?? months[0] ?? null;
   const problemsMonth = compare?.show === "added" ? compare.from : snapshot;
 
   const routes = useRoutes(selectedAirport, selectedAirline, routeRows, airports, !!changed);
@@ -177,12 +201,12 @@ export const MapComponent = () => {
 
   const onClick = useEffectEvent((airport: Airport | null) => {
     if (!airport) return;
-    if (isUnreadable(airport)) return setUnmapped(airport.properties.IATA);
     if (selectedAirport) {
       if (airport.properties.IATA !== selectedAirport.properties.IATA)
         setDestinationAirport(airport);
       return;
     }
+    if (isUnreadable(airport)) return setUnmapped(airport.properties.IATA);
     if (selectedAirline && !sources?.has(airport.properties.IATA)) return;
     setSelectedAirport(airport);
   });
@@ -281,10 +305,10 @@ export const MapComponent = () => {
     };
   }, [layers]);
 
-  const locked = loading || monthsLoading || earlier.loading;
+  const locked = loading || monthsLoading || earlier.loading || confirmed.loading;
 
   const changeCompare = (next: Compare | null) => {
-    setCompare(next);
+    monthView.setCompare(next);
     setSelectedAirport(null);
     setDestinationAirport(null);
   };
@@ -292,7 +316,9 @@ export const MapComponent = () => {
   // Airports whose pages gave no routes, so they're off the map; drawn gray to show why.
   const unreadableAirports = useMemo<Airport[]>(() => {
     if (changed) return [];
-    const mapped = new Set(monthAirports.map((a) => a.properties.IATA));
+    const mapped = new Set(
+      monthAirports.filter((a) => !isUnreadable(a)).map((a) => a.properties.IATA),
+    );
     const found = new Map<string, Airport>();
     for (const p of monthProblems) {
       if (!p.airport || !p.coordinates || mapped.has(p.airport) || found.has(p.airport)) continue;
@@ -321,9 +347,12 @@ export const MapComponent = () => {
   // From the month's data, not the compared routes, so the title matches the airport's own page.
   const names = useMemo<SelectionNames>(() => {
     const find = (iata?: string) =>
-      iata ? monthAirports.find((a) => a.properties.IATA === iata) : null;
+      iata ? [...monthAirports, ...earlier.airports].find((a) => a.properties.IATA === iata) : null;
     const coords = Object.fromEntries(
-      monthAirports.map((a) => [a.properties.IATA, a.geometry.coordinates]),
+      [...earlier.airports, ...monthAirports].map((a) => [
+        a.properties.IATA,
+        a.geometry.coordinates,
+      ]),
     );
     return {
       airport: find(selectedAirport?.properties.IATA),
@@ -332,18 +361,32 @@ export const MapComponent = () => {
       airlineAbroad:
         !!selectedAirline &&
         fliesFromAbroad(
-          (monthRows ?? []).filter(([code]) => code === selectedAirline),
+          [monthRows, earlier.routes]
+            .map((rows) => (rows ?? []).filter(([code]) => code === selectedAirline))
+            .find((rows) => rows.length) ?? [],
           coords,
         ),
     };
-  }, [selectedAirport, destinationAirport, selectedAirline, monthAirports, monthRows, airlines]);
+  }, [
+    selectedAirport,
+    destinationAirport,
+    selectedAirline,
+    monthAirports,
+    monthRows,
+    earlier.airports,
+    earlier.routes,
+    airlines,
+  ]);
 
   useSelectionUrl({
-    ready: airports.length > 0 && Object.keys(airlines).length > 0,
+    ready: monthView.applied && !locked && !dataError && !earlier.error && monthAirports.length > 0,
     selection,
+    view,
+    readMonths: monthView.readUrl,
     title: selectionTitle(i18n, selection, names),
     resolve: ({ airport, destination, airline }) => {
-      if (airport && !findAirport(airport)) {
+      const found = findAirport(airport);
+      if (airport && (!found || isUnreadable(found))) {
         setUnmapped(airport);
         return EMPTY_SELECTION;
       }
@@ -452,7 +495,10 @@ export const MapComponent = () => {
     return airports.filter((a) => codes.has(a.properties.IATA));
   }, [routes, airports, selectedAirport, selectedAirline]);
 
-  const visibleAirports = filteredAirports.length ? filteredAirports : airports;
+  const visibleAirports = useMemo(
+    () => (filteredAirports.length ? filteredAirports : airports.filter((a) => !isUnreadable(a))),
+    [filteredAirports, airports],
+  );
 
   useEffect(() => {
     const feature = (airport: Airport, unreadable: boolean) =>
@@ -465,7 +511,7 @@ export const MapComponent = () => {
       });
     airportsSource.clear();
     airportsSource.addFeatures([
-      ...visibleAirports.map((airport) => feature(airport, false)),
+      ...visibleAirports.map((airport) => feature(airport, isUnreadable(airport))),
       ...(filteredAirports.length ? [] : unreadableAirports.map((a) => feature(a, true))),
     ]);
   }, [visibleAirports, filteredAirports, unreadableAirports, changed, airportsSource]);
@@ -491,10 +537,14 @@ export const MapComponent = () => {
       return (
         found.length > 0 && (
           <ProblemNotice
-            text={t("{problems} in {month} may explain some of these changes.", {
-              problems: plural(found.length),
-              month: problemsMonth?.label ?? "",
-            })}
+            text={
+              confirmed.changes && !compare?.unreadable
+                ? plural(found.length)
+                : t("{problems} in {month} may explain some of these changes.", {
+                    problems: plural(found.length),
+                    month: problemsMonth?.label ?? "",
+                  })
+            }
             href={href(
               errorsUrl(selectedAirport?.properties.IATA ?? found[0].airport!, problemsMonth),
             )}
@@ -537,6 +587,8 @@ export const MapComponent = () => {
     );
   }, [
     changed,
+    compare,
+    confirmed.changes,
     routes,
     problemsMonth,
     selectedAirport,
@@ -554,6 +606,18 @@ export const MapComponent = () => {
     if (destinationAirport) return setDestinationAirport(null);
     setSelectedAirline("");
     if (!selectedAirline) setSelectedAirport(null);
+  };
+
+  const showList = () => {
+    const { airport, airline } = selection;
+    const path = href(
+      buildSelectionPath({ airport, destination: "", airline: airport ? "" : airline }),
+    );
+    if (pageText.isAbout(path)) return setListOpen(true);
+    const { pathname, search } = window.location;
+    window.location.assign(`${path}${LIST_HASH}`);
+    // Only the hash changed, which loads nothing.
+    if (pathname === path && !search) window.location.reload();
   };
 
   const exploreFrom = (airport: Airport) => {
@@ -602,15 +666,34 @@ export const MapComponent = () => {
         setDestinationAirport={setDestinationAirport}
         monthOptions={months}
         snapshot={snapshot}
-        setSnapshot={setChosenSnapshot}
+        setSnapshot={monthView.setSnapshot}
         compare={compare}
         setCompare={changeCompare}
-        changeCount={changedRows?.length ?? null}
+        changeCount={changedRows && uniqueRoutes(changedRows).length}
+        unreadableCount={
+          compare && changes ? uniqueRoutes(changes.unreadable[compare.show]).length : 0
+        }
+        unconfirmed={!!changedRows && !confirmed.changes}
+        currentHref={
+          monthView.isCurrent
+            ? null
+            : // A departed page has no routes now, and would open on its last month again.
+              href(monthView.departed ? "/" : buildSelectionPath(selection))
+        }
+        onList={pageText.element ? showList : undefined}
         loading={locked}
         error={monthsError || dataError || earlier.error}
         renderer={renderer}
         onRendererChange={setRenderer}
       >
+        {monthView.missing.length > 0 && snapshot && (
+          <ProblemNotice
+            text={t("There is no data for {months}, so the map shows {newest}.", {
+              months: monthView.missing.join(", "),
+              newest: snapshot.label,
+            })}
+          />
+        )}
         {!destinationAirport && notice}
         {selectedAirport && destinationAirport && routes && (
           <RouteInfo
@@ -645,12 +728,12 @@ export const MapComponent = () => {
       <LanguageDialog
         open={showLanguages}
         onClose={() => setShowLanguages(false)}
-        path={buildSelectionPath({
-          airport: selectedAirport?.properties.IATA ?? "",
-          destination: destinationAirport?.properties.IATA ?? "",
-          airline: selectedAirline,
-        })}
+        path={buildSelectionPath(selection) + monthsQuery(view)}
       />
+
+      {pageText.element && (
+        <ListDialog open={listOpen} onClose={() => setListOpen(false)} text={pageText.element} />
+      )}
 
       <WelcomeDialog open={showWelcome} onClose={() => setShowWelcome(false)} />
     </div>

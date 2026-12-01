@@ -10,6 +10,7 @@ import { ArrowBackIcon, ExpandLessIcon, ExpandMoreIcon, SettingsIcon } from "@/i
 import { API_BASE, snapshotParams } from "@/services/api";
 import type { AirlineSummary, Airport, Compare, MonthOption, Routes } from "@/types";
 import { shortLabel } from "@/utils/months";
+import { changeTexts } from "@/utils/routeChanges";
 import { canWebGL, type Renderer } from "@/utils/renderer";
 import { ChangedAirports } from "./ChangedAirports";
 import { MonthControls } from "./MonthControls";
@@ -39,6 +40,14 @@ type OverlayPanelProps = {
   setCompare: (compare: Compare | null) => void;
   /** Routes that changed between the compared months; `null` outside compare mode. */
   changeCount: number | null;
+  /** Unreadable routes of the kind the comparison shows, hidden or not. */
+  unreadableCount?: number;
+  /** Whether the compared counts are the raw comparison, not checked by the build. */
+  unconfirmed?: boolean;
+  /** The same view in the newest month; given when an earlier month or a comparison is shown. */
+  currentHref?: string | null;
+  /** Shows the selection as text. Without this, there is no list. */
+  onList?: () => void;
   loading: boolean;
   error: string | null;
   renderer?: Renderer;
@@ -79,13 +88,18 @@ export const OverlayPanel = ({
   compare,
   setCompare,
   changeCount,
+  unreadableCount = 0,
+  unconfirmed = false,
+  currentHref = null,
+  onList,
   loading,
   error,
   renderer = "canvas",
   onRendererChange,
   children,
 }: OverlayPanelProps) => {
-  const { t, tn, href } = useI18n();
+  const i18n = useI18n();
+  const { t, tn, href } = i18n;
   const [isOpen, setIsOpen] = useState(true);
   const selection = [
     selectedAirport?.properties.IATA,
@@ -105,7 +119,11 @@ export const OverlayPanel = ({
   const airportOptions: Option[] = [
     { value: "", label: t("All airports") },
     ...airports
-      .filter((a) => !airlineSources || airlineSources.has(a.properties.IATA))
+      .filter(
+        (a) =>
+          a.properties.destinations > 0 &&
+          (!airlineSources || airlineSources.has(a.properties.IATA)),
+      )
       .map((a) => ({
         value: a.properties.IATA,
         label: `${a.properties.Name} (${a.properties.IATA})`,
@@ -151,6 +169,7 @@ export const OverlayPanel = ({
     compare && snapshot
       ? t("{from} to {to}", { from: shortLabel(compare.from), to: shortLabel(snapshot) })
       : "";
+  const changeText = compare && changeTexts(i18n, range)[compare.show];
   // In compare mode, the routes drawn from it, not the marker's count, which includes inbound changes.
   const destinationCount = compare
     ? destinationOptions.length - 1
@@ -166,11 +185,23 @@ export const OverlayPanel = ({
           <p className={styles.snapshot}>
             {!snapshot
               ? "\u00a0"
-              : compare
-                ? compare.show === "added"
-                  ? t("New routes, {range}", { range })
-                  : t("Lost routes, {range}", { range })
+              : changeText
+                ? changeText.heading
                 : t("Data from {month}", { month: snapshot.label })}
+            {currentHref && (
+              <>
+                {" · "}
+                <a href={currentHref}>{t("Routes now")}</a>
+              </>
+            )}
+            {onList && (
+              <>
+                {" · "}
+                <Button variant="unstyled" className={styles.listButton} onClick={onList}>
+                  {t("List view")}
+                </Button>
+              </>
+            )}
           </p>
         </div>
         <IconButton
@@ -243,20 +274,8 @@ export const OverlayPanel = ({
 
           {selectedAirport && !destinationAirport && (
             <p className={styles.summary}>
-              {compare
-                ? compare.show === "added"
-                  ? tn(
-                      "{airport} has new routes to {n} destination.",
-                      "{airport} has new routes to {n} destinations.",
-                      destinationCount,
-                      { airport: selectedAirport.properties.Name },
-                    )
-                  : tn(
-                      "{airport} has lost routes to {n} destination.",
-                      "{airport} has lost routes to {n} destinations.",
-                      destinationCount,
-                      { airport: selectedAirport.properties.Name },
-                    )
+              {changeText && selectedAirport
+                ? changeText.atAirport(destinationCount, selectedAirport.properties.Name)
                 : tn(
                     "{airport} has direct flights to {n} destination.",
                     "{airport} has direct flights to {n} destinations.",
@@ -293,6 +312,7 @@ export const OverlayPanel = ({
                 snapshot={snapshot}
                 setSnapshot={setSnapshot}
                 compare={compare}
+                unreadableCount={unreadableCount}
                 setCompare={setCompare}
                 disabled={loading}
               />
@@ -326,13 +346,25 @@ export const OverlayPanel = ({
             </div>
           )}
 
-          {changeCount === 0 && (
+          {compare?.unreadable && unreadableCount > 0 && (
             <p className={styles.summary}>
-              {compare?.show === "added"
-                ? t("No new routes, {range}.", { range })
-                : t("No lost routes, {range}.", { range })}
+              {tn(
+                "Includes {n} unreadable route: a Wikipedia problem may hide it in one of the months.",
+                "Includes {n} unreadable routes: a Wikipedia problem may hide them in one of the months.",
+                unreadableCount,
+              )}
             </p>
           )}
+
+          {unconfirmed && (
+            <p className={styles.summary}>
+              {t(
+                "These counts are unconfirmed: they compare the two months without checking that both airports’ pages agree.",
+              )}
+            </p>
+          )}
+
+          {changeCount === 0 && <p className={styles.summary}>{changeText?.none}</p>}
 
           {compare && !!changeCount && !selectedAirport && !selectedAirline && (
             <ChangedAirports

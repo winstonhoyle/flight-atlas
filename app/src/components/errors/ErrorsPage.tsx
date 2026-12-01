@@ -8,6 +8,7 @@ import { useMonths } from "@/hooks/useMonths";
 import { useI18n } from "@/i18n/context";
 import { ArrowBackIcon, LanguageIcon } from "@/icons";
 import { fetchProblems } from "@/services/api";
+import { monthKey } from "@/utils/monthLinks";
 import type { MonthOption, Problem } from "@/types";
 import { airlineAnchor, groupBy } from "@/utils/problems";
 import { ProblemList } from "./ProblemList";
@@ -15,8 +16,6 @@ import { ProblemsMap, type ProblemPlace } from "./ProblemsMap";
 import styles from "./ErrorsPage.module.css";
 
 type Option = { value: string; label: string };
-
-const monthKey = (m: MonthOption) => `${m.year}-${m.month}`;
 
 const monthFromUrl = (months: MonthOption[]) => {
   const params = new URLSearchParams(window.location.search);
