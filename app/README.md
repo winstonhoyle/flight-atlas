@@ -321,8 +321,8 @@ languages, and every page but the map's has the site's bar (`siteHeader`). Route
 `monthlyChanges` (see [Comparing months](#comparing-months)), so they appear once a second month has
 been scraped. They are rebuilt from every snapshot, so never delete one.
 
-Each build requests four files per snapshot month, one month at a time, and tries each request up to
-four times. If one still fails, only the home, `/about` and `/errors` pages are written. CI sets
+Each build requests four files per snapshot month, one month at a time, with a `build` parameter that gets
+around Cloudflare's cache, and tries each request up to four times. If one still fails, only the home, `/about` and `/errors` pages are written. CI sets
 `REQUIRE_DATA`, which fails the build instead, so the last deployment stays up.
 
 An airport or airline page is a copy of `dist/index.html` with its own title, description,

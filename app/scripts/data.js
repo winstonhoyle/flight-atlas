@@ -21,7 +21,10 @@ export const fetchRetrying = async (url, headers = {}, waits = RETRY_MS) => {
 };
 
 const fetchJSON = async (endpoint, ifMissing) => {
-  const res = await fetchRetrying(`${API_BASE}${endpoint}`);
+  const url = new URL(endpoint, API_BASE);
+  // Cloudflare may hold an old copy for a day after a scrape.
+  url.searchParams.set("build", Date.now());
+  const res = await fetchRetrying(url);
   if (res.status === 404 && ifMissing !== undefined) return ifMissing;
   if (!res.ok) throw new Error(`HTTP ${res.status} on ${endpoint}`);
   return res.json();

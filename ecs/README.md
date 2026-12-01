@@ -74,9 +74,9 @@ aws ecs run-task --region us-west-2 --cluster flights-cluster --task-definition 
 aws logs tail /ecs/flights-scraper --region us-west-1 --since 5m --follow
 ```
 
-Run it before the month ends in UTC: it overwrites the current month. When it has finished, wait ten
-minutes, purge the Cloudflare cache, and run the "Build and Deploy" workflow by hand, so the pages and
-articles are built from the new data rather than a cached copy. An article that names a route the new
+Run it before the month ends in UTC: it overwrites the current month. When it has finished, run
+the "Build and Deploy" workflow by hand. The build never reads a cached copy of the API; the map's readers may
+see the old data for up to an hour, unless you purge the Cloudflare cache. An article that names a route the new
 data doesn't have stops the build, so run `DRAFTS=1 make app-build` first and fix what it names.
 
 To try a run against live Wikipedia without touching AWS:

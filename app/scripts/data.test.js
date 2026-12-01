@@ -107,9 +107,11 @@ describe("loadData", () => {
     vi.spyOn(console, "warn").mockImplementation(() => {});
     vi.stubGlobal("fetch", answer(404, "/problems"));
     expect((await loadData()).lastmod).toBe("2026-09-01");
-    expect(fetch.mock.calls.map(([url]) => url)).toContainEqual(
+    expect(fetch.mock.calls.map(([url]) => url.href)).toContainEqual(
       expect.stringContaining("/routes?year=2026&month=09"),
     );
+    // Never Cloudflare's copy, which can be older than a re-scrape.
+    expect(fetch.mock.calls.every(([url]) => url.searchParams.has("build"))).toBe(true);
     vi.stubGlobal("fetch", answer(400, "/routes"));
     expect(await loadData()).toBeNull();
   });
