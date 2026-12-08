@@ -2,7 +2,7 @@ import re
 from dataclasses import dataclass, field
 from urllib.parse import unquote
 
-from bs4 import BeautifulSoup, Tag
+from bs4 import BeautifulSoup, NavigableString, Tag
 from lat_lon_parser import parse as parse_degrees
 
 # Footnote markers: [12], [a], [note 1], [citation needed], with or without inner spaces.
@@ -94,7 +94,7 @@ def _is_airlines_table(table: Tag) -> bool:
 
 NO_DESTINATIONS_SECTION = "No 'Airlines and destinations' section"
 # Small airports keep the section with a sentence like "No scheduled flights operate at this airport."
-_NO_SERVICE = re.compile(r"\bno scheduled\b", re.I)
+_NO_SERVICE = re.compile(r"\bno (?:\w+ )?scheduled\b", re.I)
 
 
 def find_destination_rows(soup: BeautifulSoup) -> list[Tag]:
@@ -197,6 +197,64 @@ def parse_destination_row(tr: Tag) -> DestinationRow | None:
         markers=markers,
         unknown_labels=unknown,
     )
+
+
+_PROSE_LINK = re.compile(r"\x00(\d+)\x00")
+
+
+def parse_destination_prose(soup: BeautifulSoup) -> list[DestinationRow]:
+    """
+    Rows from a section that names its routes in a sentence instead of a table: "United Express
+    connects Hays Airport to Denver" or "Lanai Airport is connected to Honolulu by Lanai Airlines,
+    and to Kahului by Mokulele Airlines". Any other wording gives no rows.
+    """
+    rows: dict[str, DestinationRow] = {}
+    for heading in soup.find_all(_is_destinations_heading):
+        for paragraph in heading.find_all_next(["p", "h2"]):
+            if paragraph.name == "h2":
+                break
+            links: list[tuple[str, str]] = []
+            parts: list[str] = []
+            for node in paragraph.descendants:
+                if node.find_parent("sup"):
+                    continue
+                if isinstance(node, NavigableString):
+                    if not node.find_parent("a"):
+                        parts.append(str(node))
+                elif node.name == "a" and (title := wiki_title(node.get("href", ""))):
+                    parts.append(f"\x00{len(links)}\x00")
+                    links.append((title, clean_text(node.get_text())))
+
+            def linked(text: str, links=links) -> list[tuple[str, str]]:
+                return [links[int(i)] for i in _PROSE_LINK.findall(text)]
+
+            # Without the linked city some pages add after an airport: "O'Hare International Airport (Chicago)".
+            for sentence in re.split(r"(?<=\.)\s+", re.sub(r"\([^)]*\)", "", "".join(parts))):
+                if connects := re.search(r"\bconnects\b", sentence):
+                    pairs = [(sentence[: connects.start()], sentence[connects.end() :].partition(" to ")[2])]
+                elif " is connected to " in sentence:
+                    clauses = re.split(r"\bto\b", sentence.partition(" is connected ")[2])
+                    pairs = [(by, to) for to, _, by in (clause.partition(" by ") for clause in clauses)]
+                else:
+                    continue
+                for airlines, destinations in pairs:
+                    # Wikipedia links an airline once; later mentions are its plain name.
+                    for airline_title, airline_name in linked(airlines) + [a for a in links if a[1] in airlines]:
+                        row = rows.setdefault(airline_title, DestinationRow(airline_name, airline_title))
+                        for title, _ in linked(destinations):
+                            if title not in row.destination_titles:
+                                row.destination_titles.append(title)
+    return [row for row in rows.values() if row.destination_titles]
+
+
+def parse_destinations(soup: BeautifulSoup) -> list[DestinationRow]:
+    """The airlines table's rows, or the section's sentences when it has no table."""
+    try:
+        return [row for tr in find_destination_rows(soup) if (row := parse_destination_row(tr))]
+    except LookupError:
+        if rows := parse_destination_prose(soup):
+            return rows
+        raise
 
 
 @dataclass

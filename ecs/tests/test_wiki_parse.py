@@ -10,6 +10,7 @@ from wiki_parse import (
     parse_airport_list,
     parse_coordinates,
     parse_destination_row,
+    parse_destinations,
     parse_iata,
     parse_list_links,
     soup_of,
@@ -373,3 +374,43 @@ def test_cropdusting_destinations_are_dropped_and_scheduled_is_year_round():
     assert row.destination_titles == ["A_Airport", "C_Airport"]
     assert row.markers == {}
     assert row.unknown_labels == []
+
+
+def link(title: str) -> str:
+    return f'<a href="/wiki/{title}">{title.replace("_", " ")}</a>'
+
+
+def test_reads_a_sentence_that_names_the_airline_first():
+    prose = (
+        f"<p>{link('United_Express')} connects Salina Airport to {link('Denver_International_Airport')},"
+        f'<sup><a href="#cite_note-9">[9]</a></sup> and {link("O'Hare_International_Airport")} ({link("Chicago")}).'
+        f" Great Lakes once flew to {link('Kansas_City_International_Airport')}.</p>"
+    )
+    rows = parse_destinations(html(destinations_page(prose)))
+    assert [(r.airline_name, r.airline_title, r.destination_titles) for r in rows] == [
+        ("United Express", "United_Express", ["Denver_International_Airport", "O'Hare_International_Airport"])
+    ]
+
+
+def test_reads_a_sentence_that_names_the_airlines_after_each_destination():
+    prose = (
+        f"<p>Molokai Airport is connected to {link('Honolulu_Airport')} by {link('Lanai_Airlines')} and"
+        f" {link('Mokulele_Airlines')}, and to {link('Kahului_Airport')} by Mokulele Airlines.</p>"
+    )
+    rows = parse_destinations(html(destinations_page(prose)))
+    assert {r.airline_title: r.destination_titles for r in rows} == {
+        "Lanai_Airlines": ["Honolulu_Airport"],
+        "Mokulele_Airlines": ["Honolulu_Airport", "Kahului_Airport"],
+    }
+
+
+@pytest.mark.parametrize(
+    "prose, error",
+    [
+        (f"<p>{link('Sun_Country_Airlines')} was the last airline to fly here.</p>", "No airlines table"),
+        ("<p>As of 2024, there are no regular scheduled services.</p>", "No 'Airlines and destinations' section"),
+    ],
+)
+def test_other_prose_gives_no_routes(prose, error):
+    with pytest.raises(LookupError, match=error):
+        parse_destinations(html(destinations_page(prose)))

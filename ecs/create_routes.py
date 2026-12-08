@@ -221,7 +221,7 @@ def get_airline_code(url: str, name: str) -> str | None:
 
 
 # Bump after any wiki_parse change, so saved pages are parsed again.
-PARSER_VERSION = 2
+PARSER_VERSION = 3
 PAGE_CACHE = "cache/pages.json"
 
 # Airport page URL to what was parsed from it, at which revision. Saved with each snapshot.
@@ -252,8 +252,7 @@ def read_airport_page(url: str, revid: int | None) -> dict:
     time.sleep(1)
     parsed = {"revid": revid, "parser": PARSER_VERSION, "coordinates": wiki_parse.parse_coordinates(soup)}
     try:
-        rows = map(wiki_parse.parse_destination_row, wiki_parse.find_destination_rows(soup))
-        parsed |= {"rows": [asdict(row) for row in rows if row], "error": None}
+        parsed |= {"rows": [asdict(row) for row in wiki_parse.parse_destinations(soup)], "error": None}
     except LookupError as e:
         parsed |= {"rows": None, "error": str(e)}
     page_cache[url] = parsed
@@ -735,9 +734,12 @@ def check_airport(url: str, labels: Counter | None = None) -> list[str]:
         problems.append("no coordinates")
     try:
         trs = wiki_parse.find_destination_rows(soup)
+        rows = [row for row in map(wiki_parse.parse_destination_row, trs) if row]
     except LookupError as e:
-        return problems if str(e) == wiki_parse.NO_DESTINATIONS_SECTION else problems + [str(e)]
-    rows = [row for row in map(wiki_parse.parse_destination_row, trs) if row]
+        trs = []
+        rows = wiki_parse.parse_destination_prose(soup)
+        if not rows:
+            return problems if str(e) == wiki_parse.NO_DESTINATIONS_SECTION else problems + [str(e)]
     if labels is not None:
         labels.update(label.lower().rstrip(":") for tr in trs for label in wiki_parse.cell_labels(tr))
     if not rows:

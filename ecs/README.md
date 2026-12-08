@@ -145,8 +145,8 @@ Each of these has a test, against a saved page or a small snippet:
 - Bold labels in a destinations cell: `Seasonal:`, `Charter:` and `Seasonal charter:` mark the destinations after them (up to the next line break or list item). Any other bold label ending in a colon is logged as `unknown label` and its destinations are read as year-round.
 - Rate limiting (`429`) from Wikipedia: the request waits and retries instead of failing the airport.
 - Airports without coordinates: skipped, so they can't break the final write.
-- Pages with no "Airlines and destinations" section, or a section that only says "No scheduled flights" (small airstrips): no routes and no problem.
-- A section that describes service in prose with no table (Hilo, Molokai, Lake Charles: "connected to Honolulu by Hawaiian"): a problem on `/errors`. The prose isn't read.
+- Pages with no "Airlines and destinations" section, or a section that only says "No scheduled flights" or "no regular scheduled services" (small airstrips): no routes and no problem.
+- A section with no table that names its routes in a sentence (`parse_destination_prose`): "United Express connects Hays Airport to Denver" (Hays, Paducah, Alamosa) or "is connected to Honolulu by Lanai Airlines, and to Kahului by Mokulele Airlines" (Molokai, Lake Charles). Routes read this way are never seasonal or charter. Any other prose with no table ("was the last airline to serve"): a problem on `/errors`.
 - An airport whose own page lists no routes, but other pages do: it is in `airports.json` with `destinations` 0, so those routes can be drawn. The app and the build give it no page.
 - Two airports with one IATA code: a listed airport keeps it, unless its page lists no routes and other pages link to the other airport, as Bedwell Harbour does with Calgary/Springbank's `YBW` (`codes_taken`). Sucre's `SRE` goes to Alcantarí, and `JJU` stays with Qaqortoq Airport, not the heliport.
 - List pages whose headings are `IATA code` and `ICAO code` (Uruguay) as well as `IATA` and `ICAO`.

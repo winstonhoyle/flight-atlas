@@ -67,3 +67,17 @@ describe("translator", () => {
     expect(fr.tn("{n} problem", "{n} problems", 2)).toBe("2 problèmes");
   });
 });
+
+describe("French elision", () => {
+  const fr = translator(
+    { "From {place}": "Depuis l'{place}", "{place} flies": "L’{place} vole" },
+    "fr",
+  );
+
+  it("keeps the apostrophe only before a vowel", () => {
+    expect(fr.t("From {place}", { place: "Aéroport de Reno" })).toBe("Depuis l'Aéroport de Reno");
+    expect(fr.t("From {place}", { place: "Zurich Airport" })).toBe("Depuis le Zurich Airport");
+    expect(fr.t("{place} flies", { place: "Heathrow Airport" })).toBe("Le Heathrow Airport vole");
+    expect(fr.t("From {place}")).toBe("Depuis l'{place}");
+  });
+});

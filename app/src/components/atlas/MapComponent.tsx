@@ -132,6 +132,7 @@ export const MapComponent = () => {
   // An airport in the URL that isn't on the map, kept to explain why.
   const [unmapped, setUnmapped] = useState("");
   const [listOpen, setListOpen] = useState(pageText.open);
+  const [staticHeading, setStaticHeading] = useState(pageText.heading);
 
   useEffect(() => {
     localStorage.setItem("hasVisited", "true");
@@ -406,6 +407,7 @@ export const MapComponent = () => {
       };
     },
     apply: (selection: Selection) => {
+      setStaticHeading(null);
       setSelectedAirport(findAirport(selection.airport));
       setDestinationAirport(selection.destination ? findAirport(selection.destination) : null);
       setSelectedAirline(selection.airline);
@@ -652,7 +654,7 @@ export const MapComponent = () => {
       {!changed && <Legend />}
 
       <OverlayPanel
-        heading={selectionHeading(i18n, selection, names)}
+        heading={staticHeading ?? selectionHeading(i18n, selection, names)}
         airports={airports}
         selectedAirport={selectedAirport}
         setSelectedAirport={setSelectedAirport}

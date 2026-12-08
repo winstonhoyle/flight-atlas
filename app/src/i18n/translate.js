@@ -43,8 +43,15 @@ export const alternates = (route, locales = LOCALES) => [
   { hreflang: "x-default", href: `${SITE_URL}${withLocale(route, DEFAULT_LOCALE)}` },
 ];
 
+const VOWEL = /^[aeiouàâäéèêëîïôöùûüœ]/i;
+
+/** French `l'{place}` keeps its apostrophe only before a vowel: "l'Aéroport de Reno", "le Zurich Airport". */
 const interpolate = (text, vars) =>
-  text.replace(/\{(\w+)\}/g, (whole, name) => (vars && name in vars ? String(vars[name]) : whole));
+  text.replace(/(?:([Ll])(['’]))?\{(\w+)\}/g, (whole, l, apostrophe, name) => {
+    if (!vars || !(name in vars)) return whole;
+    const value = String(vars[name]);
+    return l ? `${l}${VOWEL.test(value) ? apostrophe : "e "}${value}` : value;
+  });
 
 /**
  * `catalog` maps an English message to its translation: a string, or [one, other] for a plural.

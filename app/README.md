@@ -444,7 +444,9 @@ count, with `const { t, tn } = useI18n()` in a component. Make each sentence one
 a sentence uses `rich()` from `src/i18n/rich.tsx`. Airport, airline, and city names are not
 translated, and neither are the problem messages the scraper writes. In headings and answers, translated pages name
 an airport by its city ("Aeropuerto de Reno", from `airportName` in `src/i18n/pageText.js`) rather
-than by its English Wikipedia name.
+than by its English Wikipedia name. An airport with no city keeps its English name, so
+`translator()` turns a French `l'{place}` into `le {place}` when the name starts with a consonant
+("le Zurich Airport").
 
 ```bash
 npm run i18n   # adds new messages to every catalog, empty
