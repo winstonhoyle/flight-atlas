@@ -5,13 +5,13 @@ type DialogProps = {
   open: boolean;
   onClose: () => void;
   label: string;
-  /** For text to read: up to the width of a page. */
-  wide?: boolean;
+  /** `medium` for a dialog with some text and links; `wide` for text to read, up to a page's width. */
+  size?: "small" | "medium" | "wide";
   children: ReactNode;
 };
 
 /** Focus starts on the child marked `data-autofocus`, else the first focusable element. */
-export const Dialog = ({ open, onClose, label, wide = false, children }: DialogProps) => {
+export const Dialog = ({ open, onClose, label, size = "small", children }: DialogProps) => {
   const ref = useRef<HTMLDialogElement>(null);
 
   useEffect(() => {
@@ -28,7 +28,7 @@ export const Dialog = ({ open, onClose, label, wide = false, children }: DialogP
     <dialog
       ref={ref}
       aria-label={label}
-      className={[styles.dialog, wide && styles.wide].filter(Boolean).join(" ")}
+      className={[styles.dialog, size !== "small" && styles[size]].filter(Boolean).join(" ")}
       onClose={onClose}
       onClick={(e) => {
         // A click on the backdrop lands on the dialog element itself.

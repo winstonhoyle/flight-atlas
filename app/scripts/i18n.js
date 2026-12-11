@@ -5,7 +5,7 @@ import { execFileSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_LOCALE, LOCALES } from "../src/i18n/translate.js";
+import { DEFAULT_LOCALE, LOCALES, translator } from "../src/i18n/translate.js";
 
 const APP = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const LOCALES_DIR = path.join(APP, "src", "i18n", "locales");
@@ -86,6 +86,9 @@ const readCatalog = (locale) =>
   fs.existsSync(catalogFile(locale))
     ? JSON.parse(fs.readFileSync(catalogFile(locale), "utf8"))
     : {};
+
+/** The translator for a language, from its catalog. */
+export const translatorFor = (locale) => translator(readCatalog(locale), locale);
 
 const main = (command) => {
   const messages = collect();

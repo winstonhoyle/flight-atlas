@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import es from "../src/i18n/locales/es.json";
-import fr from "../src/i18n/locales/fr.json";
-import pt from "../src/i18n/locales/pt.json";
+import esCatalog from "../src/i18n/locales/es.json";
+import frCatalog from "../src/i18n/locales/fr.json";
+import ptCatalog from "../src/i18n/locales/pt.json";
 import { translator } from "../src/i18n/translate.js";
 import {
   ENGLISH,
@@ -72,10 +72,10 @@ describe("renderPage", () => {
       "<title>Flight Atlas</title>",
       "<title\n  >Flight Atlas</title\n>",
     ).replace("<body>", "<body><noscript\n  >Needs JavaScript.</noscript\n>");
-    const html = renderPage(wrapped, aboutPage(translator(es, "es")));
+    const html = renderPage(wrapped, aboutPage(translator(esCatalog, "es")));
     expect(html).toContain("<title>Acerca de Flight Atlas | Flight Atlas</title>");
     expect(html).toContain(
-      `<noscript>${es["The interactive map needs JavaScript. The rest of this page works without it."]}</noscript>`,
+      `<noscript>${esCatalog["The interactive map needs JavaScript. The rest of this page works without it."]}</noscript>`,
     );
     expect(html).not.toContain("Needs JavaScript.");
   });
@@ -182,10 +182,10 @@ describe("page sections", () => {
     expect(aboutPage({ ...ENGLISH, blog: true }).section.match(/href="\/blog"/g)).toHaveLength(2);
   });
 
-  it("tells the app there is a blog only when there is one", () => {
+  it("tells the app where the blog is only when there is one", () => {
     const root = (i18n) =>
       renderPage(TEMPLATE, homePage([ATL], i18n)).match(/<div id="root"[^>]*>/)[0];
-    expect(root({ ...ENGLISH, blog: true })).toBe('<div id="root" data-blog>');
+    expect(root({ ...ENGLISH, blogHref: "/blog" })).toBe('<div id="root" data-blog="/blog">');
     expect(root(ENGLISH)).toBe('<div id="root">');
   });
 
@@ -328,6 +328,18 @@ describe("sitemapXml", () => {
       '<xhtml:link rel="alternate" hreflang="pt-BR" href="https://flightatlas.io/pt/ATL"/>',
     );
     expect(xml).toContain('xmlns:xhtml="http://www.w3.org/1999/xhtml"');
+  });
+
+  it("lists a page whose path differs by language under each of its paths", () => {
+    const routes = { en: "/blog/routes", pt: "/blog/rotas" };
+    const xml = sitemapXml(
+      [{ route: "/blog/routes", locales: ["en", "pt"], routes }],
+      "2026-12-01",
+    );
+    expect(xml.match(/<url>/g)).toHaveLength(2);
+    expect(xml).toContain("<loc>https://flightatlas.io/pt/blog/rotas</loc>");
+    expect(xml).toContain('hreflang="pt-BR" href="https://flightatlas.io/pt/blog/rotas"');
+    expect(xml).toContain('hreflang="x-default" href="https://flightatlas.io/blog/routes"');
   });
 
   it("lists an English-only route once, without alternates", () => {
@@ -849,6 +861,52 @@ describe("blog", () => {
     ).toBeNull();
   });
 
+  it("writes a translation under its own slug, with hreflang to each version", () => {
+    const pt = { ...translator(ptCatalog, "pt"), blog: true };
+    const versions = { en: "/blog/norse-routes", pt: "/blog/rotas-da-norse" };
+    const page = articlePage(
+      { ...article, slug: "rotas-da-norse", lang: "pt", versions },
+      names,
+      airlines,
+      pt,
+    );
+    const html = renderPage(TEMPLATE, page);
+    expect(page.path).toBe("blog/rotas-da-norse");
+    expect(html).toContain(
+      '<link rel="canonical" href="https://flightatlas.io/pt/blog/rotas-da-norse" />',
+    );
+    expect(html).toContain('hreflang="en" href="https://flightatlas.io/blog/norse-routes"');
+    expect(html).toContain('hreflang="pt-BR" href="https://flightatlas.io/pt/blog/rotas-da-norse"');
+    expect(html).toContain('hreflang="x-default" href="https://flightatlas.io/blog/norse-routes"');
+    expect(html).toContain('<a href="/pt/blog">Blog</a>');
+    expect(page.section).toContain(
+      '<a href="/blog/norse-routes" hreflang="en" lang="en">English</a> · <span lang="pt-BR">Português</span>',
+    );
+    expect(html).toContain("Publicado em <time");
+    expect(html).toContain(
+      '<link rel="alternate" type="application/rss+xml" href="https://flightatlas.io/pt/blog/rss.xml" />',
+    );
+  });
+
+  it("gives an article with no English version no x-default", () => {
+    const es = { ...translator(esCatalog, "es"), blog: true };
+    const original = { ...article, lang: "es", versions: { es: "/blog/rutas" }, slug: "rutas" };
+    const html = renderPage(TEMPLATE, articlePage(original, names, airlines, es));
+    expect(html).toContain('hreflang="es-419" href="https://flightatlas.io/es/blog/rutas"');
+    expect(html).not.toContain("x-default");
+    expect(html).not.toContain('hreflang="en"');
+    expect(html).not.toContain('lang="en">English</a>');
+  });
+
+  it("writes a feed per language", () => {
+    const es = translator(esCatalog, "es");
+    const xml = rssXml([{ ...article, slug: "rutas", lang: "es" }], es);
+    expect(xml).toContain("<language>es-419</language>");
+    expect(xml).toContain("<link>https://flightatlas.io/es/blog</link>");
+    expect(xml).toContain("<link>https://flightatlas.io/es/blog/rutas</link>");
+    expect(xml).toContain('href="https://flightatlas.io/es/blog/rss.xml"');
+  });
+
   it("lists articles in llms.txt, and nothing there without any", () => {
     expect(llmsTxt(null, [article])).toContain(
       "](https://flightatlas.io/blog/norse-routes), 2026-12-01: The routes Norse",
@@ -884,7 +942,12 @@ describe("blog", () => {
 });
 
 describe("descriptions", () => {
-  const LANGUAGES = [ENGLISH, translator(es, "es"), translator(fr, "fr"), translator(pt, "pt")];
+  const LANGUAGES = [
+    ENGLISH,
+    translator(esCatalog, "es"),
+    translator(frCatalog, "fr"),
+    translator(ptCatalog, "pt"),
+  ];
   const month = { year: 2026, month: 12 };
   const last = { year: 2026, month: 11, listed: [ATL] };
   const changes = {

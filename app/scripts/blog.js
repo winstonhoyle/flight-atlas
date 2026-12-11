@@ -3,10 +3,11 @@ import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { Marked, Renderer } from "marked";
-import { SITE_URL } from "../src/i18n/translate.js";
+import { DEFAULT_LOCALE, LOCALES, SITE_URL, stripLocale } from "../src/i18n/translate.js";
 import { monthKey } from "../src/utils/monthLinks.js";
 import { mapBlock, rowsShown } from "./mapBlock.js";
-import { escapeHtml, titleCase } from "./pages.js";
+import { translatorFor } from "./i18n.js";
+import { articlePath, escapeHtml, titleCase } from "./pages.js";
 
 export const BLOG_DIR = path.join(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -16,7 +17,7 @@ export const BLOG_DIR = path.join(
   "blog",
 );
 
-const TEXTS = ["title", "description", "date", "updated", "author"];
+const TEXTS = ["title", "description", "date", "updated", "author", "lang", "translation_of"];
 const LISTS = ["airlines", "airports", "sources"];
 const REQUIRED = ["title", "description", "date", "author"];
 
@@ -84,12 +85,16 @@ const PLAIN_PAGES = [
   "/rankings",
 ];
 
-/** Whether a link within the site shows something: the page exists, and the map has the airport, airline or route. */
-export const isLive = (href, known, slugs = []) => {
-  const { origin, pathname, search } = new URL(href, SITE_URL);
+/**
+ * Whether a link within the site shows something, in any language: the page exists, and the map has the
+ * airport, airline or route. `articles` are the paths of the articles it may link to, such as `/pt/blog/a`.
+ */
+export const isLive = (href, known, articles = []) => {
+  const { origin, pathname: full, search } = new URL(href, SITE_URL);
   if (origin !== SITE_URL) return true;
+  const pathname = stripLocale(full);
   const [, section, name] = /^\/(blog|changes)\/([^/]+)$/.exec(pathname) ?? [];
-  if (section === "blog") return slugs.includes(name);
+  if (section === "blog") return articles.includes(full);
   if (!known) return true;
   if (section === "changes") return known.history.some(({ to }) => monthKey(to) === name);
   const rows = rowsShown(search, known);
@@ -177,6 +182,13 @@ const checkDate = (name, value) => {
 };
 
 const readArticle = (slug, month, { fields, body }, known, drawMap) => {
+  const { lang = DEFAULT_LOCALE, translation_of: original } = fields;
+  if (!LOCALES.includes(lang)) throw new Error(`"lang" must be one of ${LOCALES.join(", ")}`);
+  if (original && lang === DEFAULT_LOCALE) {
+    throw new Error(
+      `"translation_of" is for an article in another language than ${DEFAULT_LOCALE}`,
+    );
+  }
   if (!/^[a-z0-9]+(-[a-z0-9]+)*$/.test(slug)) {
     throw new Error("the name must be lowercase letters, digits and single hyphens");
   }
@@ -200,9 +212,22 @@ const readArticle = (slug, month, { fields, body }, known, drawMap) => {
       throw new Error(`the source "${source}" isn't an http(s) URL`);
     }
   }
-  const { html, questions, links } = renderMarkdown(body, drawMap);
-  const title = titleCase(fields.title);
-  return { ...fields, title, slug, updated, airlines, airports, sources, html, questions, links };
+  const { html, questions, links } = renderMarkdown(body, (text) => drawMap(text, lang));
+  // Title case is English; Spanish, French and Portuguese titles keep their sentence case.
+  const title = lang === DEFAULT_LOCALE ? titleCase(fields.title) : fields.title;
+  return {
+    ...fields,
+    lang,
+    title,
+    slug,
+    updated,
+    airlines,
+    airports,
+    sources,
+    html,
+    questions,
+    links,
+  };
 };
 
 const markdownFiles = (dir) =>
@@ -216,6 +241,43 @@ const markdownFiles = (dir) =>
     : [];
 
 /**
+ * Each article's versions by slug, as `{ en: "/blog/a", pt: "/blog/b" }`: an English article and the
+ * translations that name it in `translation_of`. Throws when one names no English article, or when an
+ * article has two translations in one language. A draft's versions are left out of published ones.
+ */
+const translations = (all) => {
+  const english = new Map(
+    all
+      .filter(({ article }) => article.lang === DEFAULT_LOCALE)
+      .map(({ article }) => [article.slug, article]),
+  );
+  const groups = new Map([...english.keys()].map((slug) => [slug, [english.get(slug)]]));
+  for (const { file, article } of all) {
+    const original = article.translation_of;
+    if (!original) continue;
+    const group = groups.get(original);
+    if (!group) {
+      throw new Error(
+        `content/blog/${file}: "translation_of" names no English article: ${original}`,
+      );
+    }
+    if (group.some((a) => a.lang === article.lang)) {
+      throw new Error(
+        `content/blog/${file}: ${original} already has a ${article.lang} translation`,
+      );
+    }
+    group.push(article);
+  }
+  const versions = new Map();
+  for (const { article } of all) {
+    const group = groups.get(article.translation_of ?? article.slug) ?? [article];
+    const shown = group.filter((a) => a === article || article.draft || !a.draft);
+    versions.set(article.slug, Object.fromEntries(shown.map((a) => [a.lang, `/blog/${a.slug}`])));
+  }
+  return versions;
+};
+
+/**
  * The articles in a folder, newest first. `known` has the `names` of airports and
  * `airlines` of every snapshot, their `coords`, their rows as `months`, and the `history`; without it, as with the API down, codes and map links aren't checked and
  * maps are left out. `dropMaps` leaves out a map that can't be drawn, with a warning, instead of throwing. Drafts are
@@ -223,14 +285,15 @@ const markdownFiles = (dir) =>
  */
 export const loadBlog = (dir, known = null, { drafts = false, dropMaps = false } = {}) => {
   const articles = [];
+  const all = [];
   const slugs = new Map();
   const linked = [];
   for (const file of markdownFiles(dir)) {
     const warn = (message) => console.warn(`blog: ${file}: ${message}`);
-    const drawMap = (text) => {
+    const drawMap = (text, lang) => {
       try {
         if (!known) throw new Error("there is no data");
-        return mapBlock(text, known, warn);
+        return mapBlock(text, known, warn, translatorFor(lang));
       } catch (err) {
         if (known && !dropMaps) throw err;
         warn(`a map was left out: ${err.message}`);
@@ -248,19 +311,21 @@ export const loadBlog = (dir, known = null, { drafts = false, dropMaps = false }
       slugs.set(slug, file);
       const article = readArticle(slug, month, parsed, known, drawMap);
       linked.push({ file, links: article.links, draft: article.draft });
+      all.push({ file, article });
       if (shown) articles.push(article);
     } catch (err) {
       throw new Error(`content/blog/${file}: ${err.message}`, { cause: err });
     }
   }
   // A published article can't link to a draft, which isn't written.
-  const published = articles.filter((a) => !a.draft).map((a) => a.slug);
+  const published = articles.filter((a) => !a.draft).map(articlePath);
+  const everyPath = all.map(({ article }) => articlePath(article));
   for (const { file, links, draft } of linked) {
-    const dead = links.filter(
-      (href) => !isLive(href, known, draft ? [...slugs.keys()] : published),
-    );
+    const dead = links.filter((href) => !isLive(href, known, draft ? everyPath : published));
     if (dead.length) throw new Error(`content/blog/${file}: dead links: ${dead.join(", ")}`);
   }
+  const versions = translations(all);
+  for (const article of articles) article.versions = versions.get(article.slug);
   articles.sort((a, b) => b.date.localeCompare(a.date) || a.slug.localeCompare(b.slug));
   return articles;
 };

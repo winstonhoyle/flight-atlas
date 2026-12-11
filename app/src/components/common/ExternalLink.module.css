@@ -3,15 +3,6 @@
   text-underline-offset: 0.15em;
 }
 
-.noWrap {
-  white-space: nowrap;
-}
-
-.icon {
-  margin-left: var(--fa-space-2px);
-  vertical-align: -0.125em;
-}
-
 .srOnly {
   position: absolute;
   width: 1px;

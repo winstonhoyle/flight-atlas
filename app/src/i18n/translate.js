@@ -37,10 +37,21 @@ export const stripLocale = (pathname) => {
 export const withLocale = (pathname, locale) =>
   locale === DEFAULT_LOCALE ? pathname : `/${locale}${pathname === "/" ? "/" : pathname}`;
 
-/** A route in every language it has, for hreflang tags and the sitemap; the default language is also `x-default`. */
-export const alternates = (route, locales = LOCALES) => [
-  ...locales.map((l) => ({ hreflang: LOCALE_TAGS[l], href: `${SITE_URL}${withLocale(route, l)}` })),
-  { hreflang: "x-default", href: `${SITE_URL}${withLocale(route, DEFAULT_LOCALE)}` },
+/** A page's path in a language: `routes` has the ones that differ, such as a translated article's own slug. */
+export const routeIn = (route, locale, routes = {}) => withLocale(routes[locale] ?? route, locale);
+
+/**
+ * A route in every language it has, for hreflang tags and the sitemap. The default language's version,
+ * when there is one, is also `x-default`.
+ */
+export const alternates = (route, locales = LOCALES, routes = {}) => [
+  ...locales.map((l) => ({
+    hreflang: LOCALE_TAGS[l],
+    href: `${SITE_URL}${routeIn(route, l, routes)}`,
+  })),
+  ...(locales.includes(DEFAULT_LOCALE)
+    ? [{ hreflang: "x-default", href: `${SITE_URL}${routeIn(route, DEFAULT_LOCALE, routes)}` }]
+    : []),
 ];
 
 const VOWEL = /^[aeiouàâäéèêëîïôöùûüœ]/i;

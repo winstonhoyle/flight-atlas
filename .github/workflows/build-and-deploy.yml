@@ -3,6 +3,9 @@ name: Build and Deploy to AWS and Cloudfare
 on:
   push:
     branches: [ main ]
+  # Checks only: the deploy steps and deploy-aws run on main alone.
+  pull_request:
+    branches: [ main ]
   workflow_dispatch:
   # Rebuilds the static pages after the monthly scrape (00:00 UTC on the 1st); site only.
   schedule:
@@ -51,6 +54,7 @@ jobs:
         run: curl -fsS --retry 3 --max-time 60 -o "$RUNNER_TEMP/live-sitemap.xml" https://flightatlas.io/sitemap.xml
 
       - name: Deploy to Cloudflare Pages
+        if: github.ref == 'refs/heads/main'
         uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
@@ -91,7 +95,7 @@ jobs:
           (cd ecs && python -m pytest -q)
 
   deploy-aws:
-    if: github.event_name != 'schedule'
+    if: github.event_name != 'schedule' && github.ref == 'refs/heads/main'
     runs-on: ubuntu-24.04
     name: Deploy Backend (Lambda, ECS, Terraform)
     needs: [deploy-cloudflare, check-python]

@@ -116,11 +116,46 @@ describe("loadBlog", () => {
     ["2026/12/a.md", { airports: "[constructor]" }, "unknown airline or airport"],
     ["2026/12/a.md", { sources: "[javascript:alert(1)]" }, "http(s) URL"],
     ["2026/12/A b.md", {}, "lowercase"],
+    ["2026/12/a.md", { lang: "de" }, '"lang" must be one of'],
+    ["2026/12/a.md", { translation_of: "b" }, '"translation_of" is for an article in another'],
+    ["2026/12/a.md", { lang: "pt", translation_of: "b" }, "names no English article: b"],
     ["a.md", {}, "<year>/<month>/"],
   ])("names %s when %j is wrong", (name, changes, message) => {
     save(name, file(changes));
     expect(() => loadBlog(dir, KNOWN)).toThrow(`content/blog/${name}: `);
     expect(() => loadBlog(dir, KNOWN)).toThrow(message);
+  });
+
+  it("reads an article's language, English by default, and keeps its sentence-case title", () => {
+    save("2026/12/novas-rotas.md", file({ lang: "pt", title: "Novas rotas no Brasil" }));
+    save("2026/12/new-routes.md", file());
+    const [en, pt] = loadBlog(dir, KNOWN);
+    expect(en).toMatchObject({ lang: "en", versions: { en: "/blog/new-routes" } });
+    expect(pt).toMatchObject({
+      lang: "pt",
+      title: "Novas rotas no Brasil",
+      versions: { pt: "/blog/novas-rotas" },
+    });
+  });
+
+  it("links a translation and its English article both ways", () => {
+    save("2026/12/routes.md", file());
+    save("2026/12/rotas.md", file({ lang: "pt", translation_of: "routes" }));
+    const versions = { en: "/blog/routes", pt: "/blog/rotas" };
+    expect(loadBlog(dir, KNOWN).map((a) => a.versions)).toEqual([versions, versions]);
+  });
+
+  it("leaves a draft translation out of its published article's versions", () => {
+    save("2026/12/routes.md", file());
+    save("2026/12/rotas.md", file({ lang: "pt", translation_of: "routes", draft: "true" }));
+    expect(loadBlog(dir, KNOWN)[0].versions).toEqual({ en: "/blog/routes" });
+  });
+
+  it("refuses two translations of one article in the same language", () => {
+    save("2026/12/routes.md", file());
+    save("2026/12/rotas.md", file({ lang: "pt", translation_of: "routes" }));
+    save("2026/12/rotas-2.md", file({ lang: "pt", translation_of: "routes" }));
+    expect(() => loadBlog(dir, KNOWN)).toThrow("routes already has a pt translation");
   });
 
   it("refuses two articles with one URL, even when one is a draft", () => {
@@ -172,8 +207,11 @@ describe("isLive", () => {
     "/changes/2026-12",
     "/about",
     "/blog/a",
+    "/es/JFK",
+    "/pt/airline/BA",
+    "/pt/blog/b",
     "https://example.com/x",
-  ])("accepts %s", (href) => expect(isLive(href, KNOWN, ["a"])).toBe(true));
+  ])("accepts %s", (href) => expect(isLive(href, KNOWN, ["/blog/a", "/pt/blog/b"])).toBe(true));
 
   it.each([
     "/LGW",
@@ -187,7 +225,9 @@ describe("isLive", () => {
     "/changes/2026-11",
     "/abuot",
     "/blog/b",
-  ])("refuses %s", (href) => expect(isLive(href, KNOWN, ["a"])).toBe(false));
+    "/es/blog/a",
+    "/es/LGW",
+  ])("refuses %s", (href) => expect(isLive(href, KNOWN, ["/blog/a", "/pt/blog/b"])).toBe(false));
 });
 
 describe("links in articles", () => {

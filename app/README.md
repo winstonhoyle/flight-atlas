@@ -153,7 +153,8 @@ They are leads, not proof.
 ## Blog
 
 Articles are Markdown files in `content/blog/<year>/<month>/`, at the repo root, by the month they
-are published. The file name is the URL: `content/blog/2026/12/norse-routes.md` is `/blog/norse-routes`.
+are published. The file name is the URL: `content/blog/2026/12/norse-routes.md` is `/blog/norse-routes`,
+and an article with `lang: pt` is at `/pt/blog/<slug>`. Write a slug in the article's own language.
 
 ```markdown
 ---
@@ -179,9 +180,17 @@ Table: The caption of the table below
 ```
 
 - `title`, `description`, `date` and `author` are required. A list is `[A, B]` or `- A` lines.
-- The airlines and airports an article names link to it from their pages, as "In the news". The home
-  page links the latest three, and every English page's footer links `/blog`. Both are below the map, so the
-  welcome dialog links `/blog` too (`hasBlog`): the build sets `data-blog` on `#root` when there are articles.
+- `lang` is `en` (the default), `es`, `fr` or `pt`. Each language has its own `/blog` index, feed and
+  nav link once it has an article, and no other language lists its articles. A language without
+  articles has no blog and nothing links to one. English titles are put in title case; the others keep
+  sentence case. Map blocks and the page's own text follow the article's language.
+- `translation_of: <english slug>` makes an article a translation. The two link each other with
+  hreflang, and the English one is `x-default`. It must name an English article, and an article can
+  have one translation per language. An article without it, in any language, is an original with no
+  alternates. A draft translation stays out of its published article's alternates.
+- The airlines and airports an article names link to it from their pages in its language, as "In the
+  news". That language's home page links its latest three, and every page's footer links its `/blog`. Both are below the map, so the
+  welcome dialog links it too (`blogHref`): the build sets `data-blog` on `#root` to the language's blog, or English's when it has none.
 - `sources` are airline websites only, never news or trade press. An article with none cites only our
   data.
 - A heading that ends in "?" and the paragraph after it become a `FAQPage` entry, so open with a
@@ -191,7 +200,7 @@ Table: The caption of the table below
   `?from=…&to=…&show=…` only for everything an airline or airport added or lost. The
   build checks that each link within the site shows something in the data for its months, and that a
   published article links to no draft (`isLive`). It can't check them with the API down.
-- Titles are put in title case. Tables can be sorted by their headers: the build copies `scripts/sortTables.js` to
+- Tables can be sorted by their headers: the build copies `scripts/sortTables.js` to
   `dist/sort-tables.js`, which only article pages load.
 - Raw HTML is shown as text. Images and links that aren't `http(s)` are errors. A table needs its
   `Table:` line.
@@ -217,14 +226,17 @@ delete `draft: true` and push. With no articles there is no `/blog` and nothing 
 
 An article has its own canonical link, `og:type` `article` with its dates, a `BlogPosting` (with the
 airlines and airports it is about, and its sources) and a breadcrumb. Its sitemap `lastmod` is
-`updated`, and `/blog`'s the latest of them; other pages keep the data month. `llms.txt` lists every article.
+`updated`, and `/blog`'s the latest of them; other pages keep the data month. `llms.txt` lists every
+article, in every language. The sitemap lists each page once from its first language, with the
+paths of its other languages (`routes`, used where a translation's slug differs).
 
 `news-sitemap.xml` has the articles whose `date` is the day of the build or the two days before, which is all
 Google News reads, so set `date` to the day you publish. Between articles it is empty; Search Console may warn
 about that, and it is harmless.
 
-`scripts/blog.js` reads the files (`loadBlog`) and renders the Markdown with `marked`, a
-build-only dependency. `scripts/mapBlock.js` writes a map block and `scripts/mapSvg.js` draws it. The page, index and feed are in `scripts/pages.js`. Style rules are in
+`scripts/blog.js` reads the files (`loadBlog`), links translations (`translations`), and renders the
+Markdown with `marked`, a build-only dependency. Links to `/es/…`, `/fr/…` and `/pt/…` pages are
+checked like English ones. `scripts/mapBlock.js` writes a map block and `scripts/mapSvg.js` draws it. The page, index and feed are in `scripts/pages.js`. Style rules are in
 [DESIGN.md](../DESIGN.md#articles).
 
 ### Maps in articles
@@ -312,7 +324,7 @@ from the live API, and `scripts/build-pages.js` writes the static site around th
 | `dist/about.html`                                                | `aboutPage`                                  | How the data is made, its coverage and limits                                                                                                                        |
 | `dist/airports.html`, `dist/airlines.html`, `dist/rankings.html` | `directoryPage`                              | Every airport, every airline, and the top 100 airports by destinations and by airlines                                                                               |
 | `dist/changes/2026-12.html`, `dist/changes.html`                 | `changesPage`, `changesIndexPage`            | Routes added and dropped since the month before, one page per pair of snapshot months, and an index                                                                  |
-| `dist/blog/<slug>.html`, `dist/blog.html`, `dist/blog/rss.xml`   | `articlePage`, `blogPage`, `rssXml`          | The articles in `content/blog`, their index and their feed, in English only. See [Blog](#blog)                                                                       |
+| `dist/blog/<slug>.html`, `dist/blog.html`, `dist/blog/rss.xml`   | `articlePage`, `blogPage`, `rssXml`          | The articles in `content/blog`, their index and their feed, per language (`dist/pt/blog/…`). See [Blog](#blog)                                                       |
 | `dist/llms.txt`                                                  | `llmsTxt`                                    | What the site covers and its URL patterns, for AI assistants; same sentences as `/about` (`aboutText`)                                                               |
 | `dist/sitemap.xml`, `dist/news-sitemap.xml`, `dist/404.html`     | `sitemapXml`, `newsXml`, `notFoundPage`      | See below                                                                                                                                                            |
 
@@ -470,7 +482,7 @@ To add a language, add it to `LOCALES`, `LOCALE_NAMES`, and `LOCALE_TAGS` in `tr
 `Locale` in `translate.d.ts`, and to `CATALOGS` in `I18nProvider.tsx`. Then run `npm run i18n` and
 translate the new catalog. The build writes its pages, sitemap entries, and rewrite rules.
 
-The blog is in English only too: no other language has it or links to it.
+A language's blog has only the articles written in it (see [Blog](#blog)).
 
 `/docs` (`public/docs.html`: Swagger UI under a static introduction and a `Dataset` entry) and
 the 404 page stay in English. `/errors` is written in every language but indexed only in

@@ -1,14 +1,20 @@
 .content {
   display: flex;
   flex-direction: column;
-  align-items: center;
-  text-align: center;
+  gap: var(--fa-space-3);
   font-size: var(--fa-font-size-sm);
   line-height: var(--fa-leading-body);
 }
 
-.content p {
-  margin: 0 0 var(--fa-space-105);
+.content p,
+.content ul,
+.content h3 {
+  margin: 0;
+}
+
+.content ul {
+  padding: 0;
+  list-style: none;
 }
 
 .content a {
@@ -17,8 +23,67 @@
 }
 
 .title {
-  margin: var(--fa-space-1) 0 var(--fa-space-105);
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-1);
+  margin: 0;
   font-size: var(--fa-font-size-lg);
   font-weight: var(--fa-font-weight-bold);
   line-height: var(--fa-leading-tight);
+}
+
+.lede {
+  max-width: var(--fa-measure);
+  font-size: var(--fa-font-size-md);
+}
+
+/* Travelers' pages beside developers' links: two columns, one on a phone. */
+.groups {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(12rem, 1fr));
+  gap: var(--fa-space-3);
+}
+
+.groups h3 {
+  margin-bottom: var(--fa-space-1);
+  font-size: var(--fa-font-size-2xs);
+  font-weight: var(--fa-font-weight-semibold);
+  color: var(--fa-color-text-muted);
+}
+
+.groups ul {
+  display: flex;
+  flex-direction: column;
+  gap: var(--fa-space-05);
+}
+
+/* The other languages, the credit and Close: a tinted strip across the dialog's foot. */
+.bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--fa-space-1) var(--fa-space-2);
+  margin: 0 calc(-1 * var(--fa-space-3)) calc(-1 * var(--fa-space-3));
+  padding: var(--fa-space-105) var(--fa-space-3);
+  background: var(--fa-color-surface-muted);
+  border-radius: 0 0 var(--fa-radius-lg) var(--fa-radius-lg);
+  font-size: var(--fa-font-size-2xs);
+}
+
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--fa-space-2);
+}
+
+/* The credit and Close together on the right; the languages keep the left. */
+.end {
+  display: flex;
+  align-items: center;
+  gap: var(--fa-space-2);
+  margin-left: auto;
+}
+
+.credit {
+  color: var(--fa-color-text-muted);
 }

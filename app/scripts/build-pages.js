@@ -1,11 +1,12 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_LOCALE, LOCALES, translator, withLocale } from "../src/i18n/translate.js";
+import { DEFAULT_LOCALE, LOCALES, withLocale } from "../src/i18n/translate.js";
 import { monthKey } from "../src/utils/monthLinks.js";
 import { groupBy } from "../src/utils/groupBy.js";
 import { BLOG_DIR, loadBlog } from "./blog.js";
 import { loadData } from "./data.js";
+import { translatorFor } from "./i18n.js";
 import { INDEXNOW_KEY } from "./indexnow.js";
 import {
   aboutPage,
@@ -36,20 +37,6 @@ import {
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
 
-const LOCALES_DIR = path.join(
-  path.dirname(fileURLToPath(import.meta.url)),
-  "..",
-  "src",
-  "i18n",
-  "locales",
-);
-
-const translatorFor = (locale) => {
-  const file = path.join(LOCALES_DIR, `${locale}.json`);
-  const catalog = fs.existsSync(file) ? JSON.parse(fs.readFileSync(file, "utf8")) : {};
-  return translator(catalog, locale);
-};
-
 /** ATL.html, not ATL/index.html: Pages serves it at /ATL, where a folder would redirect to /ATL/. */
 const fileFor = (locale, filePath) =>
   path.join(DIST, locale === DEFAULT_LOCALE ? "" : locale, `${filePath || "index"}.html`);
@@ -66,7 +53,7 @@ const pagesIn = (i18n, data, articles) => {
     const others = articles.filter((a) => a !== article);
     pages.push(articlePage(article, data?.names, data?.airlines, i18n, others));
   }
-  if (articles.length) pages.push(blogPage(articles, i18n));
+  if (articles.length) pages.push(blogPage(articles, i18n, i18n.blogLocales));
   if (!data) return [homePage([], i18n), ...pages];
   const news = (kind, code) => articles.filter((a) => a[kind].includes(code));
   const { listed, linked, month, changes, names, airlines, coords } = data;
@@ -185,15 +172,35 @@ const main = async () => {
   let count = 0;
   let english = [];
   const short = [];
+  // Each page once, from its first language; the sitemap gives its other languages as alternates.
+  const indexed = [];
+  const postsIn = (locale) => articles.filter((a) => a.lang === locale);
+  const blogLocales = LOCALES.filter((l) => postsIn(l).length);
+  // The blog the app links: the language's own, else English's, else any.
+  const blogFor = (locale) => {
+    const l = [locale, DEFAULT_LOCALE, ...blogLocales].find((x) => blogLocales.includes(x));
+    return l && withLocale("/blog", l);
+  };
+  const published = articles.filter((a) => !a.draft);
 
   for (const locale of LOCALES) {
-    // The blog is in English only, so no other language links to it.
-    const posts = locale === DEFAULT_LOCALE ? articles : [];
-    const i18n = { ...translatorFor(locale), blog: posts.length > 0 };
+    // A language's blog has only the articles written in it; without any, no page links to one.
+    const posts = postsIn(locale);
+    const i18n = {
+      ...translatorFor(locale),
+      blog: posts.length > 0,
+      blogLocales,
+      blogHref: blogFor(locale),
+    };
     const pages = pagesIn(i18n, data, posts);
     if (locale === DEFAULT_LOCALE) english = pages;
     short.push(...shortDescriptions(pages).map((p) => withLocale(p.route, locale)));
+    indexed.push(...pages.filter((p) => !p.noindex && (p.locales ?? LOCALES)[0] === locale));
     for (const page of pages) write(fileFor(locale, page.path), renderPage(template, page));
+    const feed = published.filter((a) => a.lang === locale);
+    if (posts.length) {
+      write(path.join(DIST, withLocale("/blog/rss.xml", locale)), rssXml(feed, i18n));
+    }
     // What functions/_middleware.js serves for /ATL/DFW and /ATL/airline/DL, which have no file of their own.
     const shell = { ...homePage([], i18n), noindex: true };
     write(fileFor(locale, "app"), renderPage(template, shell));
@@ -201,19 +208,28 @@ const main = async () => {
   }
   write(
     fileFor(DEFAULT_LOCALE, "404"),
-    renderPage(template, notFoundPage({ ...ENGLISH, blog: articles.length > 0 })),
+    renderPage(
+      template,
+      notFoundPage({
+        ...ENGLISH,
+        blog: blogLocales.includes(DEFAULT_LOCALE),
+        blogHref: blogFor(DEFAULT_LOCALE),
+      }),
+    ),
   );
-  const published = articles.filter((a) => !a.draft);
-  if (articles.length) write(path.join(DIST, "blog", "rss.xml"), rssXml(published));
   if (articles.length) {
     const script = fileURLToPath(new URL("sortTables.js", import.meta.url));
     fs.copyFileSync(script, path.join(DIST, "sort-tables.js"));
   }
   write(path.join(DIST, "news-sitemap.xml"), newsXml(published));
 
-  const indexed = english.filter((p) => !p.noindex);
   const entries = [
-    ...indexed.map((p) => ({ route: p.route, locales: p.locales, lastmod: p.lastmod })),
+    ...indexed.map((p) => ({
+      route: p.route,
+      locales: p.locales,
+      routes: p.routes,
+      lastmod: p.lastmod,
+    })),
     { route: "/docs", locales: [DEFAULT_LOCALE] },
   ];
   fs.writeFileSync(
@@ -236,7 +252,7 @@ const main = async () => {
     );
   }
   console.log(
-    `pages: ${count + 1} pages in ${LOCALES.length} languages (${english.length - indexed.length} noindex in each) and a sitemap of ${urls} URLs`,
+    `pages: ${count + 1} pages in ${LOCALES.length} languages (${english.filter((p) => p.noindex).length} noindex in English) and a sitemap of ${urls} URLs`,
   );
 };
 

@@ -7,6 +7,10 @@
   color: var(--fa-color-text);
 }
 
+.medium {
+  max-width: min(40rem, calc(100vw - 2 * var(--fa-space-2)));
+}
+
 .wide {
   max-width: min(var(--fa-page-width), calc(100vw - 2 * var(--fa-space-2)));
 }

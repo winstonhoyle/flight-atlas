@@ -1,4 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
+import ptCatalog from "../src/i18n/locales/pt.json";
+import { translator } from "../src/i18n/translate.js";
 import { mapBlock } from "./mapBlock.js";
 import { mapSvg } from "./mapSvg.js";
 
@@ -64,6 +66,19 @@ const draw = (changes, known = KNOWN, warn) =>
 const items = (html) => html.match(/<li>.*?<\/li>/g);
 
 describe("mapBlock", () => {
+  it("writes its text and links in the article's language", () => {
+    const text = Object.entries(BLOCK)
+      .map(([name, value]) => `${name}: ${value}`)
+      .join("\n");
+    const html = mapBlock(text, KNOWN, undefined, translator(ptCatalog, "pt"));
+    expect(items(html)[0]).toContain('<a href="/pt/FCO/JFK?month=2026-11">');
+    expect(items(html)[0]).toContain(
+      'Ainda na lista: <a href="/pt/airline/AZ?month=2026-12">ITA</a>',
+    );
+    expect(html).toContain('<a href="/pt/about">páginas de aeroportos da Wikipédia</a>');
+    expect(html).toContain("Ver as 2 rotas");
+  });
+
   it("draws an airline's lost routes and lists them with who is left", () => {
     const html = draw({});
     expect(items(html)).toEqual([

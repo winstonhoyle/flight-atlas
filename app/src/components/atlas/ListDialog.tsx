@@ -17,7 +17,7 @@ export const ListDialog = ({ open, onClose, text }: ListDialogProps) => {
       open={open}
       onClose={onClose}
       label={text.querySelector("h2")?.textContent ?? t("List view")}
-      wide
+      size="wide"
     >
       <div className={styles.text} ref={(node) => node?.append(text)} />
       <div className={styles.actions}>

@@ -6,6 +6,7 @@ import {
   OG_LOCALES,
   SITE_URL,
   alternates,
+  routeIn,
   translator,
   withLocale,
 } from "../src/i18n/translate.js";
@@ -153,7 +154,11 @@ export const airlineLink = (code, airlines, i18n, query = "") =>
     ? link(escapeHtml(`${i18n.href(`/airline/${code}`)}${query}`), airlines[code])
     : escapeHtml(code);
 const articleRoute = ({ slug }) => `/blog/${slug}`;
-const articleLink = (article) => link(articleRoute(article), article.title);
+/** An article's language; front matter without `lang` is English. */
+const articleLang = (article) => article.lang ?? DEFAULT_LOCALE;
+/** An article's path in its own language: `/blog/a` or `/pt/blog/b`. */
+export const articlePath = (article) => withLocale(articleRoute(article), articleLang(article));
+const articleLink = (article) => link(articlePath(article), article.title);
 const byText = (a, b) => a.text.localeCompare(b.text);
 const byCount = (a, b) => b.count - a.count || byText(a, b);
 
@@ -191,12 +196,16 @@ const source = ({ t }, url) =>
   )}</p>`;
 
 /** The same page in each language, so a visitor and a crawler can switch. */
-const languageLinks = (route, { locale }) =>
-  `<p>${LOCALES.map((l) =>
-    l === locale
-      ? `<span lang="${LOCALE_TAGS[l]}">${LOCALE_NAMES[l]}</span>`
-      : `<a href="${withLocale(route, l)}" hreflang="${LOCALE_TAGS[l]}" lang="${LOCALE_TAGS[l]}">${LOCALE_NAMES[l]}</a>`,
-  ).join(" · ")}</p>`;
+const languageLinks = (route, { locale }, locales = LOCALES, routes = {}) =>
+  locales.length < 2
+    ? ""
+    : `<p>${locales
+        .map((l) =>
+          l === locale
+            ? `<span lang="${LOCALE_TAGS[l]}">${LOCALE_NAMES[l]}</span>`
+            : `<a href="${routeIn(route, l, routes)}" hreflang="${LOCALE_TAGS[l]}" lang="${LOCALE_TAGS[l]}">${LOCALE_NAMES[l]}</a>`,
+        )
+        .join(" · ")}</p>`;
 
 /** The links every page ends with. */
 const footerLinks = (i18n) => [
@@ -205,13 +214,13 @@ const footerLinks = (i18n) => [
   link(i18n.href("/rankings"), i18n.t("Airport rankings")),
   link(i18n.href("/"), i18n.t("Flight route map")),
   link(i18n.href("/about"), i18n.t("About Flight Atlas")),
-  ...(i18n.blog ? [link("/blog", "Blog")] : []),
+  ...(i18n.blog ? [link(i18n.href("/blog"), i18n.t("Blog"))] : []),
 ];
 
 /** The bar at the top of every page but the map's, which the map fills. */
 const siteHeader = (i18n) =>
   `<header><div class="wrap"><a class="home" href="${i18n.href("/")}"><img src="/logo-mark.svg" alt="" width="40" height="40">${SITE_NAME}</a>` +
-  `<nav aria-label="${escapeHtml(i18n.t("Main"))}">${link(i18n.href("/"), i18n.t("Map"))}${link(i18n.href("/airports"), i18n.t("Airports"))}${link(i18n.href("/airlines"), i18n.t("Airlines"))}${i18n.blog ? link("/blog", "Blog") : ""}</nav></div></header>`;
+  `<nav aria-label="${escapeHtml(i18n.t("Main"))}">${link(i18n.href("/"), i18n.t("Map"))}${link(i18n.href("/airports"), i18n.t("Airports"))}${link(i18n.href("/airlines"), i18n.t("Airlines"))}${i18n.blog ? link(i18n.href("/blog"), i18n.t("Blog")) : ""}</nav></div></header>`;
 
 /** The footer of every page, with `end` after the links. */
 const siteFooter = (i18n, end) =>
@@ -229,6 +238,7 @@ const section = (heading, summary, body, route, i18n, tag = "h2") => {
 /** A page's fields in a language; `route` is its path without the language prefix. */
 const page = (i18n, route, fields) => ({
   blog: i18n.blog,
+  blogHref: i18n.blogHref,
   route,
   locale: i18n.locale,
   tag: i18n.tag,
@@ -292,10 +302,10 @@ const airlineAnswer = (i18n, airline, airports, abroad, month) => {
       );
 };
 
-/** The articles that name an airport or airline, for its English page. */
-const newsPart = (articles) =>
+/** The articles in the page's language that name its airport or airline. */
+const newsPart = (i18n, articles) =>
   articles.length
-    ? `<div class="articles"><h3>In the news</h3>${list(articles.map(articleLink))}</div>`
+    ? `<div class="articles"><h3>${escapeHtml(i18n.t("In the news"))}</h3>${list(articles.map(articleLink))}</div>`
     : "";
 
 /** The airports at one end (1 for the origin, 2 for the destination) of these rows, with the airlines on each. */
@@ -731,7 +741,7 @@ export const airportPage = (
         ? section(
             heading,
             "",
-            `${questions(qas)}${newsPart(news)}${
+            `${questions(qas)}${newsPart(i18n, news)}${
               nearby.length
                 ? `<h3>${escapeHtml(t("Nearby airports"))}</h3>${list(nearby.map((code) => airportLink(code, names, i18n)))}`
                 : ""
@@ -857,7 +867,13 @@ export const airlinePage = (
     }),
     section:
       routes.length || news.length
-        ? section(heading, "", `${questions(qas)}${newsPart(news)}${source(i18n)}`, route, i18n)
+        ? section(
+            heading,
+            "",
+            `${questions(qas)}${newsPart(i18n, news)}${source(i18n)}`,
+            route,
+            i18n,
+          )
         : "",
     data: graph(
       i18n,
@@ -902,7 +918,7 @@ const departedPage = (
     section: section(
       heading,
       summary,
-      `<h3>${escapeHtml(i18n.t("Routes in {month}", { month: monthText(i18n, last) }))}</h3>${newsPart(news)}${body}`,
+      `<h3>${escapeHtml(i18n.t("Routes in {month}", { month: monthText(i18n, last) }))}</h3>${newsPart(i18n, news)}${body}`,
       route,
       i18n,
     ),
@@ -1069,19 +1085,17 @@ export const titleCase = (text) =>
     )
     .join(" ");
 
-const longDate = (date) =>
-  new Intl.DateTimeFormat(ENGLISH.tag, { dateStyle: "long", timeZone: "UTC" }).format(
-    new Date(date),
-  );
+const longDate = (i18n, date) =>
+  new Intl.DateTimeFormat(i18n.tag, { dateStyle: "long", timeZone: "UTC" }).format(new Date(date));
 
-const time = (date) => `<time datetime="${date}">${longDate(date)}</time>`;
+const time = (i18n, date) => `<time datetime="${date}">${longDate(i18n, date)}</time>`;
 
-/** Articles as `{ slug, title, description, date, draft }`, as cards with their dates and summaries. */
-const articleCards = (articles) =>
+/** Articles as `{ slug, lang, title, description, date, draft }`, as cards with their dates and summaries. */
+const articleCards = (i18n, articles) =>
   `<ul class="cards">${articles
     .map(
       (a) =>
-        `<li><p class="eyebrow">${a.draft ? "Draft · " : ""}${time(a.date)}</p><h3>${articleLink(a)}</h3><p>${escapeHtml(a.description)}</p><p class="more" aria-hidden="true">Read article</p></li>`,
+        `<li><p class="eyebrow">${a.draft ? `${escapeHtml(i18n.t("Draft"))} · ` : ""}${time(i18n, a.date)}</p><h3>${articleLink(a)}</h3><p>${escapeHtml(a.description)}</p><p class="more" aria-hidden="true">${escapeHtml(i18n.t("Read article"))}</p></li>`,
     )
     .join("")}</ul>`;
 
@@ -1107,17 +1121,17 @@ const ROUTE_ART = (() => {
 })();
 
 /** A blog page: the site's bar, a hero with the heading, `body`, a way to the map, and the footer. */
-const blogSection = (i18n, heading, summary, meta, body) =>
+const blogSection = (i18n, heading, summary, meta, body, languages = "") =>
   `<section id="about" class="site blog">` +
   siteHeader(i18n) +
   `<div class="hero"><div class="wrap"><h1>${escapeHtml(heading)}</h1>${summary ? `<p class="lead">${escapeHtml(summary)}</p>` : ""}${meta}</div></div>` +
   `<main class="wrap">${body}</main>` +
-  `<div class="band"><div class="wrap"><h2>See where every airport flies</h2><p>Pick an airport or airline on the map to see its nonstop routes.</p>` +
-  `<p class="actions"><a class="button" href="/">Open the route map</a><a class="button quiet" href="/about">How the data is made</a></p></div></div>` +
-  siteFooter(i18n, source(i18n)) +
+  `<div class="band"><div class="wrap"><h2>${escapeHtml(i18n.t("See where every airport flies"))}</h2><p>${escapeHtml(i18n.t("Pick an airport or airline on the map to see its nonstop routes."))}</p>` +
+  `<p class="actions"><a class="button" href="${i18n.href("/")}">${escapeHtml(i18n.t("Open the route map"))}</a><a class="button quiet" href="${i18n.href("/about")}">${escapeHtml(i18n.t("How the data is made"))}</a></p></div></div>` +
+  siteFooter(i18n, source(i18n) + languages) +
   `</section>`;
 
-/** Where feed readers and search engines find new articles. */
+/** Where feed readers and search engines find new articles, in each language's blog. */
 const FEED = "/blog/rss.xml";
 
 /** What an article is about, as structured data that points at the pages with the same names. */
@@ -1131,29 +1145,38 @@ const entities = (type, codes, names, base) =>
       url: `${SITE_URL}${base}${code}`,
     }));
 
-/** `/blog/<slug>`, in English only. `article` comes from `loadBlog`, `others` are the rest of them. A draft is kept out of search. */
+/**
+ * `/blog/<slug>` in the article's language. `article` comes from `loadBlog`, `others` are the rest in that
+ * language. Its `versions` (`{ en: "/blog/a", pt: "/blog/b" }`) are its translations, for hreflang. A
+ * draft is kept out of search.
+ */
 export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, others = []) => {
+  const { t } = i18n;
   const { title: heading, description, date, updated, author, sources } = article;
   const route = articleRoute(article);
-  const url = `${SITE_URL}${route}`;
+  const url = `${SITE_URL}${i18n.href(route)}`;
   const title = branded(heading);
-  const locales = [DEFAULT_LOCALE];
+  const versions = article.versions ?? { [i18n.locale]: route };
+  const locales = LOCALES.filter((l) => versions[l]);
   const related = [
     ...article.airlines.map((code) => airlineLink(code, airlines, i18n)),
     ...article.airports.map((code) => airportLink(code, names, i18n)),
   ];
   const meta = [
-    ...(article.draft ? ["Draft"] : []),
-    `By ${escapeHtml(author)}`,
-    `Published ${time(date)}`,
-    ...(updated !== date ? [`Updated ${time(updated)}`] : []),
+    ...(article.draft ? [escapeHtml(t("Draft"))] : []),
+    escapeHtml(t("By {author}", { author })),
+    escapeHtml(t("Published {date}")).replace("{date}", time(i18n, date)),
+    ...(updated !== date
+      ? [escapeHtml(t("Updated {date}")).replace("{date}", time(i18n, updated))]
+      : []),
   ];
   return page(i18n, route, {
     path: route.slice(1),
     noApp: true,
     locales,
+    routes: versions,
     noindex: article.draft,
-    feed: FEED,
+    feed: i18n.href(FEED),
     published: date,
     lastmod: updated,
     title,
@@ -1167,10 +1190,13 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
       `<p class="meta">${meta.join(" · ")}</p>`,
       `<article>${article.html}` +
         (sources.length
-          ? `<h2>Sources</h2>${list(sources.map((source) => link(escapeHtml(source), source)))}`
+          ? `<h2>${escapeHtml(t("Sources"))}</h2>${list(sources.map((source) => link(escapeHtml(source), source)))}`
           : "") +
-        (related.length ? `<h2>Airlines and airports</h2>${list(related)}` : "") +
-        `</article><script type="module" src="/sort-tables.js"></script>${others.length ? `<h2>More articles</h2>${articleCards(others.slice(0, 3))}` : ""}`,
+        (related.length
+          ? `<h2>${escapeHtml(t("Airlines and airports"))}</h2>${list(related)}`
+          : "") +
+        `</article><script type="module" src="/sort-tables.js"></script>${others.length ? `<h2>${escapeHtml(t("More articles"))}</h2>${articleCards(i18n, others.slice(0, 3))}` : ""}`,
+      languageLinks(route, i18n, locales, versions),
     ),
     data: graph(
       i18n,
@@ -1178,7 +1204,7 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
       title,
       null,
       [
-        ["Blog", "/blog"],
+        [t("Blog"), "/blog"],
         [heading, route],
       ],
       {
@@ -1193,7 +1219,11 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
         url,
         mainEntityOfPage: url,
         inLanguage: i18n.tag,
-        isPartOf: { "@type": "Blog", name: "Flight Atlas blog", url: `${SITE_URL}/blog` },
+        isPartOf: {
+          "@type": "Blog",
+          name: t("Flight Atlas blog"),
+          url: `${SITE_URL}${i18n.href("/blog")}`,
+        },
         about: [
           ...entities("Airline", article.airlines, airlines, "/airline/"),
           ...entities("Airport", article.airports, names, "/"),
@@ -1205,36 +1235,39 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
   });
 };
 
-const BLOG_SUMMARY =
-  "Articles on the nonstop routes airlines start and drop in the Americas, written from each month’s route data, with maps and tables.";
+const blogSummary = (i18n) =>
+  i18n.t(
+    "Articles on the nonstop routes airlines start and drop in the Americas, written from each month’s route data, with maps and tables.",
+  );
 
-/** `/blog`: every article by month, newest first. English only. */
-export const blogPage = (articles, i18n = ENGLISH) =>
-  directoryPage(i18n, "/blog", "Blog", BLOG_SUMMARY, BLOG_SUMMARY, "", {
+/** `/blog` in a language: its articles by month, newest first. `locales` are the languages with a blog. */
+export const blogPage = (articles, i18n = ENGLISH, locales = [i18n.locale]) =>
+  directoryPage(i18n, "/blog", i18n.t("Blog"), blogSummary(i18n), blogSummary(i18n), "", {
     lastmod: articles
       .map((a) => a.updated)
       .sort()
       .at(-1),
-    locales: [DEFAULT_LOCALE],
-    feed: FEED,
+    locales,
+    feed: i18n.href(FEED),
     section: blogSection(
       i18n,
-      "Flight Atlas Blog",
+      i18n.t("Flight Atlas Blog"),
       "",
       ROUTE_ART,
       [...groupBy(articles, (a) => a.date.slice(0, 7))]
         .map(
           ([month, posts]) =>
-            `<h2>${monthText(i18n, parseMonthKey(month))}</h2>${articleCards(posts)}`,
+            `<h2>${monthText(i18n, parseMonthKey(month))}</h2>${articleCards(i18n, posts)}`,
         )
         .join(""),
+      languageLinks("/blog", i18n, locales),
     ),
   });
 
-/** `/blog/rss.xml`: each article's summary and link. */
-export const rssXml = (articles) => {
+/** `/blog/rss.xml` in a language: each of its articles' summary and link. */
+export const rssXml = (articles, i18n = ENGLISH) => {
   const items = articles.map((a) => {
-    const url = `${SITE_URL}${articleRoute(a)}`;
+    const url = `${SITE_URL}${articlePath(a)}`;
     return `  <item>
     <title>${escapeHtml(a.title)}</title>
     <link>${url}</link>
@@ -1247,11 +1280,11 @@ export const rssXml = (articles) => {
   return `<?xml version="1.0" encoding="UTF-8"?>
 <rss version="2.0" xmlns:atom="http://www.w3.org/2005/Atom">
 <channel>
-  <title>${SITE_NAME} blog</title>
-  <link>${SITE_URL}/blog</link>
-  <description>${escapeHtml(BLOG_SUMMARY)}</description>
-  <language>en</language>
-  <atom:link href="${SITE_URL}${FEED}" rel="self" type="application/rss+xml"/>
+  <title>${escapeHtml(i18n.t("Flight Atlas blog"))}</title>
+  <link>${SITE_URL}${i18n.href("/blog")}</link>
+  <description>${escapeHtml(blogSummary(i18n))}</description>
+  <language>${i18n.tag}</language>
+  <atom:link href="${SITE_URL}${i18n.href(FEED)}" rel="self" type="application/rss+xml"/>
 ${items.join("")}</channel>
 </rss>
 `;
@@ -1265,9 +1298,9 @@ export const newsXml = (articles, now = Date.now()) => {
     .filter(({ date }) => Date.parse(date) <= now && now - Date.parse(date) < 3 * DAY)
     .map(
       (a) => `  <url>
-    <loc>${SITE_URL}${articleRoute(a)}</loc>
+    <loc>${SITE_URL}${articlePath(a)}</loc>
     <news:news>
-      <news:publication><news:name>${SITE_NAME}</news:name><news:language>${ENGLISH.tag}</news:language></news:publication>
+      <news:publication><news:name>${SITE_NAME}</news:name><news:language>${articleLang(a)}</news:language></news:publication>
       <news:publication_date>${a.date}</news:publication_date>
       <news:title>${escapeHtml(a.title)}</news:title>
     </news:news>
@@ -1428,7 +1461,7 @@ export const homePage = (airports = [], i18n = ENGLISH, count = 30, articles = [
               ),
           ) +
             (articles.length
-              ? `<div class="articles"><h2>Latest articles</h2>${list(articles.slice(0, 3).map(articleLink))}</div>`
+              ? `<div class="articles"><h2>${escapeHtml(i18n.t("Latest articles"))}</h2>${list(articles.slice(0, 3).map(articleLink))}</div>`
               : ""),
           "/",
           i18n,
@@ -1495,7 +1528,7 @@ export const renderPage = (template, page) => {
         tags.push(`<meta property="og:locale:alternate" content="${OG_LOCALES[l]}" />`);
       }
     }
-    for (const { hreflang, href } of alternates(page.route, page.locales)) {
+    for (const { hreflang, href } of alternates(page.route, page.locales, page.routes)) {
       tags.push(`<link rel="alternate" hreflang="${hreflang}" href="${href}" />`);
     }
   }
@@ -1506,7 +1539,7 @@ export const renderPage = (template, page) => {
   }
   return html.replace(
     '<div id="root"></div>',
-    `<div id="root"${page.month ? ` data-month="${page.month}"` : ""}${page.blog ? " data-blog" : ""}><main><h1>${escapeHtml(page.heading)}</h1><p>${escapeHtml(page.summary)}</p></main></div>${page.section ?? ""}`,
+    `<div id="root"${page.month ? ` data-month="${page.month}"` : ""}${page.blogHref ? ` data-blog="${page.blogHref}"` : ""}><main><h1>${escapeHtml(page.heading)}</h1><p>${escapeHtml(page.summary)}</p></main></div>${page.section ?? ""}`,
   );
 };
 
@@ -1632,7 +1665,7 @@ ${parts.map(([heading, sentences]) => `## ${heading}\n\n${sentences.map(markdown
 ${articles.length ? `- [Blog](${SITE_URL}/blog): articles on route changes, with a feed at ${SITE_URL}${FEED}\n` : ""}- Languages: English at /, Spanish at /es/, French at /fr/, Portuguese at /pt/
 - [Sitemap](${SITE_URL}/sitemap.xml)
 
-${articles.length ? `## Articles\n\n${articles.map((a) => `- [${a.title}](${SITE_URL}${articleRoute(a)}), ${a.date}: ${a.description}`).join("\n")}\n\n` : ""}## API
+${articles.length ? `## Articles\n\n${articles.map((a) => `- [${a.title}](${SITE_URL}${articlePath(a)}), ${a.date}${articleLang(a) === DEFAULT_LOCALE ? "" : ` (${LOCALE_NAMES[articleLang(a)]})`}: ${a.description}`).join("\n")}\n\n` : ""}## API
 
 - [API reference](${SITE_URL}/docs): free JSON API, no key; \`/airports\`, \`/airlines\`, \`/routes\`, \`/available_months\` and \`/problems\` at https://api.flightatlas.io
 - [OpenAPI description](${SITE_URL}/openapi.yaml)
@@ -1642,15 +1675,15 @@ ${articles.length ? `## Articles\n\n${articles.map((a) => `- [${a.title}](${SITE
 
 /** Each route in every language it has, with links to its other languages. `locales` limits one to fewer. */
 export const sitemapXml = (entries, lastmod) => {
-  const urls = entries.flatMap(({ route, locales = LOCALES, lastmod: own = lastmod }) =>
+  const urls = entries.flatMap(({ route, locales = LOCALES, routes, lastmod: own = lastmod }) =>
     locales.map((locale) => {
-      const links = alternates(route, locales)
+      const links = alternates(route, locales, routes)
         .map(
           ({ hreflang, href }) =>
             `\n    <xhtml:link rel="alternate" hreflang="${hreflang}" href="${href}"/>`,
         )
         .join("");
-      return `  <url>\n    <loc>${SITE_URL}${withLocale(route, locale)}</loc>\n    <lastmod>${own}</lastmod>${locales.length > 1 ? links : ""}\n  </url>`;
+      return `  <url>\n    <loc>${SITE_URL}${routeIn(route, locale, routes)}</loc>\n    <lastmod>${own}</lastmod>${locales.length > 1 ? links : ""}\n  </url>`;
     }),
   );
   return `<?xml version="1.0" encoding="UTF-8"?>

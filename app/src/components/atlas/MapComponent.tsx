@@ -621,6 +621,8 @@ export const MapComponent = () => {
     setDestinationAirport(null);
     setSelectedAirline("");
   };
+  // This page without its language prefix, for the language links.
+  const pagePath = buildSelectionPath(selection) + monthsQuery(view);
 
   return (
     <div className={styles.container}>
@@ -724,14 +726,14 @@ export const MapComponent = () => {
       <LanguageDialog
         open={showLanguages}
         onClose={() => setShowLanguages(false)}
-        path={buildSelectionPath(selection) + monthsQuery(view)}
+        path={pagePath}
       />
 
       {pageText.element && (
         <ListDialog open={listOpen} onClose={() => setListOpen(false)} text={pageText.element} />
       )}
 
-      <WelcomeDialog open={showWelcome} onClose={() => setShowWelcome(false)} />
+      <WelcomeDialog open={showWelcome} onClose={() => setShowWelcome(false)} path={pagePath} />
     </div>
   );
 };

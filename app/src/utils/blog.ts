@@ -1,2 +1,2 @@
-/** Whether the site has articles: the build sets `data-blog`, on English pages only. */
-export const hasBlog = () => document.getElementById("root")?.dataset.blog !== undefined;
+/** The blog the app links, from the build's `data-blog`: the page's language's, else English's. */
+export const blogHref = () => document.getElementById("root")?.dataset.blog || null;

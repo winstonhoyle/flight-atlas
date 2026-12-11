@@ -1,7 +1,7 @@
 import { Button } from "@/components/common/Button";
 import { Dialog } from "@/components/common/Dialog";
 import { useI18n } from "@/i18n/context";
-import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, withLocale } from "@/i18n/translate";
+import { LOCALES, LOCALE_NAMES, LOCALE_TAGS, withLocale, type Locale } from "@/i18n/translate";
 import styles from "./LanguageDialog.module.css";
 
 type LanguageDialogProps = {
@@ -10,6 +10,27 @@ type LanguageDialogProps = {
   /** The current page without its language prefix, such as `/ATL/airline/DL`. */
   path: string;
 };
+
+type LanguageLinkProps = {
+  locale: Locale;
+  /** The current page without its language prefix, such as `/ATL/airline/DL`. */
+  path: string;
+  current?: boolean;
+  className?: string;
+};
+
+/** The same page in another language, named in that language: a normal page load. */
+export const LanguageLink = ({ locale, path, current, className }: LanguageLinkProps) => (
+  <a
+    href={withLocale(path, locale)}
+    hrefLang={LOCALE_TAGS[locale]}
+    lang={LOCALE_TAGS[locale]}
+    aria-current={current ? "true" : undefined}
+    className={className}
+  >
+    {LOCALE_NAMES[locale]}
+  </a>
+);
 
 /** Each language is a link to the same page there, so the choice is a normal page load. */
 export const LanguageDialog = ({ open, onClose, path }: LanguageDialogProps) => {
@@ -21,15 +42,12 @@ export const LanguageDialog = ({ open, onClose, path }: LanguageDialogProps) => 
         <ul className={styles.list}>
           {LOCALES.map((l) => (
             <li key={l}>
-              <a
-                href={withLocale(path, l)}
-                hrefLang={LOCALE_TAGS[l]}
-                lang={LOCALE_TAGS[l]}
-                aria-current={l === locale ? "true" : undefined}
+              <LanguageLink
+                locale={l}
+                path={path}
+                current={l === locale}
                 className={[styles.item, l === locale && styles.current].filter(Boolean).join(" ")}
-              >
-                {LOCALE_NAMES[l]}
-              </a>
+              />
             </li>
           ))}
         </ul>

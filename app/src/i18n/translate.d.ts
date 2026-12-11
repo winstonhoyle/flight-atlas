@@ -19,9 +19,15 @@ export const SITE_URL: string;
 export const LOCALE_TAGS: Record<Locale, string>;
 export const OG_LOCALES: Record<Locale, string>;
 export const tagOf: (pathname: string) => string;
+export const routeIn: (
+  route: string,
+  locale: Locale,
+  routes?: Partial<Record<Locale, string>>,
+) => string;
 export const alternates: (
   route: string,
   locales?: Locale[],
+  routes?: Partial<Record<Locale, string>>,
 ) => { hreflang: string; href: string }[];
 export const LOCALES: Locale[];
 export const DEFAULT_LOCALE: Locale;

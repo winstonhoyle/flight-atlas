@@ -75,13 +75,13 @@ const subjectOf = ({ airline, airport, route }, { placeNames, airlines }) => {
   };
 };
 
-const monthName = (key) => monthText(ENGLISH, parseMonthKey(key));
-
 /**
- * The block as HTML. `known` is `siteData`. Throws when a field or code is wrong, a month isn't in
- * the data, or nothing matches.
+ * The block as HTML, in the article's language. `known` is `siteData`. Throws when a field or code is
+ * wrong, a month isn't in the data, or nothing matches.
  */
-export const mapBlock = (text, known, warn = () => {}) => {
+export const mapBlock = (text, known, warn = () => {}, i18n = ENGLISH) => {
+  const { t } = i18n;
+  const monthName = (key) => monthText(i18n, parseMonthKey(key));
   const block = parseBlock(text);
   const { show, airline, from, to, caption, search } = block;
   const { placeNames, airlines, coords, months } = known;
@@ -108,8 +108,8 @@ export const mapBlock = (text, known, warn = () => {}) => {
 
   const place = (code) => airportText(code, placeNames);
   const airlineName = (code) => airlines[code] ?? code;
-  const linkTo = (code, query) => airlineLink(code, airlines, ENGLISH, query);
-  const labels = serviceLabels(ENGLISH.t);
+  const linkTo = (code, query) => airlineLink(code, airlines, i18n, query);
+  const labels = serviceLabels(t);
 
   const newestFirst = [...months.keys()].filter((key) => key <= to);
   const listings = new Map(
@@ -127,7 +127,7 @@ export const mapBlock = (text, known, warn = () => {}) => {
     if (!month) return escapeHtml(label);
     const listed = listing(month, row);
     const [, src, dst] = listed.find((r) => r[1] === row[1]) ?? listed[0];
-    return link(`/${src}/${dst}${monthsQuery({ month })}`, label);
+    return link(`${i18n.href(`/${src}/${dst}`)}${monthsQuery({ month })}`, label);
   };
   const still = airlinesOnPair(months.get(to));
   const item = (group) => {
@@ -142,8 +142,11 @@ export const mapBlock = (text, known, warn = () => {}) => {
     const gone = group.map((row) => row[0]);
     const others = still(group[0]).filter((code) => !gone.includes(code));
     const left = others.length
-      ? `Still listed: ${others.map((code) => linkTo(code, monthsQuery({ month: to }))).join(", ")}`
-      : "No airline is listed on it now";
+      ? escapeHtml(t("Still listed: {airlines}")).replace(
+          "{airlines}",
+          others.map((code) => linkTo(code, monthsQuery({ month: to }))).join(", "),
+        )
+      : escapeHtml(t("No airline is listed on it now"));
     return (
       routeLink(group[0]) +
       (flown && `${airline ? ", " : ": "}${flown}`) +
@@ -154,16 +157,24 @@ export const mapBlock = (text, known, warn = () => {}) => {
     place(a).localeCompare(place(c)) || place(b).localeCompare(place(d));
 
   const label = escapeHtml(caption);
-  const period = show === "current" ? monthName(to) : `${monthName(from)} to ${monthName(to)}`;
+  const period =
+    show === "current"
+      ? monthName(to)
+      : t("{from} to {to}", { from: monthName(from), to: monthName(to) });
   const notes = [
     /[.!?]$/.test(label) ? label : `${label}.`,
-    ...(lines.some((l) => l.dashed) ? ["Dashed routes are seasonal or charter."] : []),
-    `From ${link("/about", "Wikipedia’s airport pages")}, ${period}.`,
-    link(escapeHtml(`${path}${search}`), "Open this map"),
+    ...(lines.some((l) => l.dashed)
+      ? [escapeHtml(t("Dashed routes are seasonal or charter."))]
+      : []),
+    escapeHtml(t("From {wikipedia}, {period}.", { period })).replace(
+      "{wikipedia}",
+      link(i18n.href("/about"), escapeHtml(t("Wikipedia’s airport pages"))),
+    ),
+    link(escapeHtml(`${i18n.href(path)}${search}`), escapeHtml(t("Open this map"))),
   ];
   return (
     `<figure class="map"><div class="scroll" role="region" aria-label="${label}" tabindex="0">` +
     `${mapSvg(lines, coords, caption)}</div><figcaption>${notes.join(" ")}</figcaption></figure>\n` +
-    `<details><summary>${pairs.length === 1 ? "Show the route" : `Show the ${pairs.length} routes`}</summary>${list(pairs.toSorted(byPlace).map(item))}</details>\n`
+    `<details><summary>${escapeHtml(pairs.length === 1 ? t("Show the route") : t("Show the {n} routes", { n: pairs.length }))}</summary>${list(pairs.toSorted(byPlace).map(item))}</details>\n`
   );
 };
