@@ -123,9 +123,9 @@
   "Destinations with the most airlines: {list}.": "Destinos con más aerolíneas: {list}.",
   "Details": "Detalles",
   "Direct flight route map of the Americas": "Mapa de rutas de vuelos directos de las Américas",
-  "Direct flight routes from {n} airport in the Americas, on a map.": [
-    "Rutas de vuelos directos desde {n} aeropuerto de las Américas, en un mapa.",
-    "Rutas de vuelos directos desde {n} aeropuertos de las Américas, en un mapa."
+  "Every airport in the Americas with nonstop flights: {n} airport, with its destinations and airlines on a map.": [
+    "Todos los aeropuertos de las Américas con vuelos sin escalas: {n} aeropuerto, con sus destinos y aerolíneas en un mapa.",
+    "Todos los aeropuertos de las Américas con vuelos sin escalas: {n} aeropuertos, cada uno con sus destinos y aerolíneas en un mapa."
   ],
   "Direct flight routes from the airports in the Americas with the most destinations.": "Rutas de vuelos directos desde los aeropuertos de las Américas con más destinos.",
   "Direct flights from {n} airport in the Americas. Pick one to see where it flies.": [
@@ -146,6 +146,7 @@
   "Find an airport or airline": "Buscar un aeropuerto o aerolínea",
   "Flight Atlas is made by Winston Hoyle. The code is open source on {github}.": "Flight Atlas lo hace Winston Hoyle. El código es abierto y está en {github}.",
   "Flight Atlas maps every direct flight route that touches an airport in the Americas, built each month from the Airlines and destinations tables on English Wikipedia.": "Flight Atlas muestra en un mapa todas las rutas de vuelos directos que tocan un aeropuerto de las Américas, a partir de las tablas de aerolíneas y destinos de la Wikipedia en inglés, cada mes.",
+  "Flight Atlas (flightatlas.io) is not connected to other sites named Flight Atlas.": "Flight Atlas (flightatlas.io) no tiene relación con otros sitios llamados Flight Atlas.",
   "Flight Atlas reads its routes from each airport’s “Airlines and destinations” table on Wikipedia. These are the pages it couldn’t fully read in a month’s scrape, so some routes are missing. Fixing the page on Wikipedia fixes the map at the next scrape.": "Flight Atlas obtiene sus rutas de la tabla “Airlines and destinations” de cada aeropuerto en Wikipedia. Estas son las páginas que no pudo leer por completo en la recopilación de un mes, por lo que faltan algunas rutas. Corregir la página en Wikipedia corrige el mapa en la siguiente recopilación.",
   "Flight Atlas: a map of direct flight routes across the Americas.": "Flight Atlas: un mapa de rutas de vuelos directos en las Américas.",
   "Flight Atlas: a map of direct flight routes from Kansas City across the Americas.": "Flight Atlas: un mapa de rutas de vuelos directos desde Kansas City por las Américas.",
@@ -237,9 +238,9 @@
   "The comparison is built from these two requests.": "La comparación se genera a partir de estas dos solicitudes.",
   "The data for {month} covers {airports} airports and {airlines} airlines.": "Los datos de {month} incluyen {airports} aeropuertos y {airlines} aerolíneas.",
   "The direct routes {airline} flies from airports in the Americas.": "Las rutas directas que {airline} opera desde aeropuertos de las Américas.",
-  "The direct routes of {n} airline flying in the Americas, on a map.": [
-    "Las rutas directas de {n} aerolínea que vuela en las Américas, en un mapa.",
-    "Las rutas directas de {n} aerolíneas que vuelan en las Américas, en un mapa."
+  "{n} airline flies direct routes in the Americas. See every nonstop route it flies, on a map.": [
+    "{n} aerolínea vuela rutas directas en las Américas. Mira cada ruta sin escalas que vuela, en un mapa.",
+    "{n} aerolíneas vuelan rutas directas en las Américas. Mira cada ruta sin escalas de cada una, en un mapa."
   ],
   "The flight covers {distance}.": "El vuelo recorre {distance}.",
   "The nonstop routes airlines added and dropped in the Americas, month by month.": "Las rutas sin escalas que las aerolíneas abrieron y cerraron en las Américas, mes a mes.",
@@ -269,8 +270,9 @@
   "Which airlines fly nonstop from {place}?": "¿Qué aerolíneas vuelan sin escalas desde {place}?",
   "Which airports have nonstop flights to {place}?": "¿Qué aeropuertos tienen vuelos sin escalas a {place}?",
   "Who makes it": "Quién lo hace",
-  "Wikipedia airport and airline pages the Flight Atlas scraper couldn't fully read, by airport and airline.": "Páginas de Wikipedia de aeropuertos y aerolíneas que el recopilador de Flight Atlas no pudo leer por completo, por aeropuerto y aerolínea.",
+  "Wikipedia airport and airline pages the Flight Atlas scraper couldn't fully read, by airport and airline, so their routes may be missing from the map.": "Páginas de aeropuertos y aerolíneas de Wikipedia que el recopilador de Flight Atlas no pudo leer por completo, por aeropuerto y aerolínea, así que pueden faltar rutas en el mapa.",
   "Wikipedia data problems": "Problemas de datos de Wikipedia",
   "Wikipedia page": "Página de Wikipedia",
-  "You need to enable JavaScript to run this app.": "Debes habilitar JavaScript para usar esta aplicación."
+  "The interactive map needs JavaScript. The rest of this page works without it.": "El mapa interactivo necesita JavaScript. El resto de esta página funciona sin él.",
+  "Its last nonstop routes are listed here.": "Aquí están sus últimas rutas sin escalas."
 }

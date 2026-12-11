@@ -7,53 +7,9 @@ import {
   routeHeading,
   routeTitle,
 } from "@/i18n/pageText";
-import { stripLocale, type Translator } from "@/i18n/translate";
+import { type Translator } from "@/i18n/translate";
 import type { Airport } from "@/types";
-
-export type Selection = {
-  airport: string;
-  destination: string;
-  airline: string;
-};
-
-export const EMPTY_SELECTION: Selection = { airport: "", destination: "", airline: "" };
-
-const AIRPORT = /^[A-Z]{3}$/;
-const AIRLINE = /^[A-Z0-9]{2,3}$/;
-
-export const parseSelectionPath = (pathname: string): Selection => {
-  const parts = stripLocale(pathname)
-    .split("/")
-    .filter(Boolean)
-    .map((p) => p.toUpperCase());
-
-  if (parts.length === 2 && parts[0] === "AIRLINE" && AIRLINE.test(parts[1])) {
-    return { ...EMPTY_SELECTION, airline: parts[1] };
-  }
-  if (parts.length === 1 && AIRPORT.test(parts[0])) {
-    return { ...EMPTY_SELECTION, airport: parts[0] };
-  }
-  if (parts.length === 2 && AIRPORT.test(parts[0]) && AIRPORT.test(parts[1])) {
-    return { ...EMPTY_SELECTION, airport: parts[0], destination: parts[1] };
-  }
-  if (
-    parts.length === 3 &&
-    AIRPORT.test(parts[0]) &&
-    parts[1] === "AIRLINE" &&
-    AIRLINE.test(parts[2])
-  ) {
-    return { ...EMPTY_SELECTION, airport: parts[0], airline: parts[2] };
-  }
-  return EMPTY_SELECTION;
-};
-
-export const buildSelectionPath = ({ airport, destination, airline }: Selection): string => {
-  if (airport && destination) return `/${airport}/${destination}`;
-  if (airport && airline) return `/${airport}/airline/${airline}`;
-  if (airport) return `/${airport}`;
-  if (airline) return `/airline/${airline}`;
-  return "/";
-};
+import type { Selection } from "@/utils/selectionUrl";
 
 /** What the selection names: the airport's feature, the airline's name, and whether the airline flies from abroad. */
 export type SelectionNames = {

@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { I18nProvider } from "@/i18n/I18nProvider";
 import { localeOf } from "@/i18n/translate";
 import type { MonthOption } from "@/types";
-import { EMPTY_SELECTION, type Selection } from "@/utils/selectionPath";
+import { EMPTY_SELECTION, type Selection } from "@/utils/selectionUrl";
 import { useMonthView } from "./useMonthView";
 import { useSelectionUrl } from "./useSelectionUrl";
 

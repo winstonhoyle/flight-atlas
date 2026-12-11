@@ -1,4 +1,7 @@
 import { describe, expect, it } from "vitest";
+import es from "../src/i18n/locales/es.json";
+import fr from "../src/i18n/locales/fr.json";
+import pt from "../src/i18n/locales/pt.json";
 import { translator } from "../src/i18n/translate.js";
 import {
   ENGLISH,
@@ -25,6 +28,7 @@ import {
   renderPage,
   newsXml,
   rssXml,
+  shortDescriptions,
   sitemapXml,
 } from "./pages.js";
 
@@ -63,6 +67,19 @@ describe("firstPerIata", () => {
 });
 
 describe("renderPage", () => {
+  it("replaces the title and noscript even when the formatter wraps their tags", () => {
+    const wrapped = TEMPLATE.replace(
+      "<title>Flight Atlas</title>",
+      "<title\n  >Flight Atlas</title\n>",
+    ).replace("<body>", "<body><noscript\n  >Needs JavaScript.</noscript\n>");
+    const html = renderPage(wrapped, aboutPage(translator(es, "es")));
+    expect(html).toContain("<title>Acerca de Flight Atlas | Flight Atlas</title>");
+    expect(html).toContain(
+      `<noscript>${es["The interactive map needs JavaScript. The rest of this page works without it."]}</noscript>`,
+    );
+    expect(html).not.toContain("Needs JavaScript.");
+  });
+
   it("gives an airport page its own head tags, structured data, and summary", () => {
     const html = renderPage(TEMPLATE, airportPage(ATL));
 
@@ -621,7 +638,7 @@ describe("rankingsPage", () => {
     const { section } = rankingsPage(
       [f("AAA", 10, 1), f("BBB", 5, 4), f("CCC", 20, 2)],
       undefined,
-      2,
+      { count: 2 },
     );
     expect(section).toContain(
       '<h2>Most nonstop destinations</h2><ol><li><a href="/CCC">CCC (CCC)</a>: 20 destinations</li><li><a href="/AAA">',
@@ -862,6 +879,43 @@ describe("blog", () => {
       departedAirlinePage("N0", "Norse", [], last, [], month, names, airlines, english, [article]),
     ]) {
       expect(page.section).toContain('<h3>In the news</h3><ul><li><a href="/blog/norse-routes">');
+    }
+  });
+});
+
+describe("descriptions", () => {
+  const LANGUAGES = [ENGLISH, translator(es, "es"), translator(fr, "fr"), translator(pt, "pt")];
+  const month = { year: 2026, month: 12 };
+  const last = { year: 2026, month: 11, listed: [ATL] };
+  const changes = {
+    from: last,
+    to: month,
+    added: [["WN", "ATL", "DAL"]],
+    lost: [["DL", "ATL", "BOS"]],
+  };
+  const article = {
+    slug: "a",
+    title: "A",
+    description: "D",
+    date: "2026-12-01",
+    airports: [],
+    airlines: [],
+  };
+
+  it("are long enough on every site-wide page, in every language", () => {
+    for (const i18n of LANGUAGES) {
+      const pages = [
+        aboutPage(i18n),
+        errorsPage(i18n),
+        airportsPage([ATL], i18n, month),
+        airlinesPage([{ code: "DL", name: "Delta", airports: 1 }], i18n, month),
+        rankingsPage([ATL], i18n, { month }),
+        changesIndexPage([changes], i18n),
+        blogPage([article], i18n),
+        departedAirlinePage("N0", "Norse", [], last, [], month, {}, {}, i18n),
+        departedAirportPage(ATL, [], last, month, {}, {}, i18n),
+      ];
+      expect(shortDescriptions(pages).map((p) => `${i18n.locale}${p.route}`)).toEqual([]);
     }
   });
 });

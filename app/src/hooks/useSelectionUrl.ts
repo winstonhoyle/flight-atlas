@@ -2,7 +2,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useI18n } from "@/i18n/context";
 import { SITE_URL, alternates } from "@/i18n/translate";
 import { monthsQuery, parseMonths, type MonthView } from "@/utils/monthLinks";
-import { buildSelectionPath, parseSelectionPath, type Selection } from "@/utils/selectionPath";
+import { buildSelectionPath, parseSelectionPath, type Selection } from "@/utils/selectionUrl";
 
 type Options = {
   /** Whether the data of the URL's months has loaded, so its selection can be checked against it. */

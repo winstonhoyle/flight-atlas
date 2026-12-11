@@ -304,17 +304,17 @@ when it has tests. Colors, type, spacing, and component rules are in [DESIGN.md]
 After `vite build`, `scripts/data.js` fetches every month's airports, airlines, routes and problems
 from the live API, and `scripts/build-pages.js` writes the static site around the app:
 
-| Output                                                                          | Built by                                                 | What it is                                                                                                                                                           |
-| ------------------------------------------------------------------------------- | -------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| `dist/ATL.html`, `dist/airline/DL.html`                                         | `airportPage`, `airlinePage`                             | One page per airport and airline, served at `/ATL` and `/airline/DL`                                                                                                 |
-| `dist/airline/N0.html`, `dist/TFN.html`                                         | `departedAirlinePage`, `departedAirportPage`             | What an earlier month has and the newest doesn't: its last month and routes. `data-month` on `#root` opens the app on that month                                     |
-| `dist/data/changes/2026-12.json`                                                | `monthlyChanges`                                         | The month's `added`, `lost`, `waiting` and `unreadable` routes; the map shows all but `waiting`. Pages revalidates it on every request, since a re-scrape changes it |
-| `dist/about.html`                                                               | `aboutPage`                                              | How the data is made, its coverage and limits                                                                                                                        |
-| `dist/airports.html`, `dist/airlines.html`, `dist/rankings.html`                | `directoryPage`                                          | Every airport, every airline, and the top 100 airports by destinations and by airlines                                                                               |
-| `dist/changes/2026-12.html`, `dist/changes.html`                                | `changesPage`, `changesIndexPage`                        | Routes added and dropped since the month before, one page per pair of snapshot months, and an index                                                                  |
-| `dist/blog/<slug>.html`, `dist/blog.html`, `dist/blog/rss.xml`                  | `articlePage`, `blogPage`, `rssXml`                      | The articles in `content/blog`, their index and their feed, in English only. See [Blog](#blog)                                                                       |
-| `dist/llms.txt`                                                                 | `llmsTxt`                                                | What the site covers and its URL patterns, for AI assistants; same sentences as `/about` (`aboutText`)                                                               |
-| `dist/sitemap.xml`, `dist/news-sitemap.xml`, `dist/_redirects`, `dist/404.html` | `sitemapXml`, `newsXml`, `redirectRules`, `notFoundPage` | See below                                                                                                                                                            |
+| Output                                                           | Built by                                     | What it is                                                                                                                                                           |
+| ---------------------------------------------------------------- | -------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `dist/ATL.html`, `dist/airline/DL.html`                          | `airportPage`, `airlinePage`                 | One page per airport and airline, served at `/ATL` and `/airline/DL`                                                                                                 |
+| `dist/airline/N0.html`, `dist/TFN.html`                          | `departedAirlinePage`, `departedAirportPage` | What an earlier month has and the newest doesn't: its last month and routes. `data-month` on `#root` opens the app on that month                                     |
+| `dist/data/changes/2026-12.json`                                 | `monthlyChanges`                             | The month's `added`, `lost`, `waiting` and `unreadable` routes; the map shows all but `waiting`. Pages revalidates it on every request, since a re-scrape changes it |
+| `dist/about.html`                                                | `aboutPage`                                  | How the data is made, its coverage and limits                                                                                                                        |
+| `dist/airports.html`, `dist/airlines.html`, `dist/rankings.html` | `directoryPage`                              | Every airport, every airline, and the top 100 airports by destinations and by airlines                                                                               |
+| `dist/changes/2026-12.html`, `dist/changes.html`                 | `changesPage`, `changesIndexPage`            | Routes added and dropped since the month before, one page per pair of snapshot months, and an index                                                                  |
+| `dist/blog/<slug>.html`, `dist/blog.html`, `dist/blog/rss.xml`   | `articlePage`, `blogPage`, `rssXml`          | The articles in `content/blog`, their index and their feed, in English only. See [Blog](#blog)                                                                       |
+| `dist/llms.txt`                                                  | `llmsTxt`                                    | What the site covers and its URL patterns, for AI assistants; same sentences as `/about` (`aboutText`)                                                               |
+| `dist/sitemap.xml`, `dist/news-sitemap.xml`, `dist/404.html`     | `sitemapXml`, `newsXml`, `notFoundPage`      | See below                                                                                                                                                            |
 
 The footer of every page (`siteFooter`) links the directories, the rankings, `/about` and the page's other
 languages, and every page but the map's has the site's bar (`siteHeader`). Route changes come from
@@ -358,29 +358,42 @@ until airports carry a country. The wording lives in `src/i18n/pageText.js` (pla
 `.d.ts`, like `translate.js`), which both the build and the app use: `selectionTitle` and
 `selectionHeading` in `utils/selectionPath.ts` give the app's title and panel H1 the same text as
 the static page's title and H1. Descriptions name the three airlines with the most destinations
-and the data month.
+and the data month (`dated` in `scripts/pages.js` adds the month to any description).
+
+Every indexed page's description should be at least `MIN_DESCRIPTION` (110) characters long. The
+build lists the pages under it in every language (`shortDescriptions`), as a warning for now. A test
+in `pages.test.js` keeps the site-wide pages over it. Airport and airline pages with a single
+airline are still short.
 
 The build also writes `dist/404.html` (a plain page with `noindex`). With that file present,
-Cloudflare Pages answers unknown paths with a 404 instead of `index.html`. The app makes URLs with
-no file of their own (`/ATL/DFW`, `/ATL/airline/DL`), so the build writes `dist/_redirects` from
-`redirectRules` in `scripts/pages.js`. It rewrites those two shapes to `dist/app.html`, a copy of
-the plain `index.html`. Rewriting to `/index.html` doesn't work: Pages redirects it to `/` and the
-selection is lost. Earlier rules let `/assets/*`, `/airline/DL`, `/changes/2026-12`, `/blog/…` and each language's own
-pages through, because the two-segment rules would otherwise catch them.
+Cloudflare Pages answers unknown paths with a 404 instead of `index.html`.
+
+A path with no file of its own goes to `functions/_middleware.js`, which sits at the repo root so
+that `wrangler pages deploy` finds it. Built files are served unchanged. For a path with no file,
+the middleware checks that it's a map URL and that every airport and airline it names has a page.
+If so, it either redirects (301) to the URL's canonical spelling, such as `/es/yvr` to `/es/YVR` or
+a renamed airport (`RENAMED_AIRPORTS`, `/PBI` to `/DJT`), or serves `dist/app.html` at map URLs like
+`/ATL/DFW` and `/ATL/airline/DL`. Everything else, such as `/backup/backup.zip` or `/ATL/XYZ`, gets
+the 404 page. `dist/app.html` is a copy of the plain `index.html`; serving `/index.html` instead
+doesn't work, because Pages redirects it to `/` and the selection is lost.
+
+The middleware reads URLs with `canonicalPath`, `isAppOnly` and `namedPages` from
+`src/utils/selectionUrl.ts`, the parser the app uses. Built files come first, so `/app`, `/about`
+and any new page need no rule. `public/_routes.json` keeps `/assets/*` from running the Function.
 
 Route pages (`/TUS/DAL`, `routePage`) are written for the `ROUTE_PAGES` busiest routes by airline
-count (`busiestRoutes`), in English only, each with its own static rule ahead of the two-segment
-rewrite. `ROUTE_PAGES` is 0, so none are written yet; raise it as its own release. Pages allows
-2,000 static rules, so past that every route needs a page and one dynamic rule instead. Their title
-and H1 come from `routeTitle` and `routeHeading` in `src/i18n/pageText.js`, which the app uses for
-`/TUS/DAL` too.
+count (`busiestRoutes`), in English only. They're plain files, so the middleware serves them without
+rules or limits. `ROUTE_PAGES` is 0, so none are written yet; raise it as its own release. Their
+title and H1 come from `routeTitle` and `routeHeading` in `src/i18n/pageText.js`, which the app uses
+for `/TUS/DAL` too.
 
-To test these files before a deploy, run `npm run build`, then `npx wrangler@4 pages dev dist`
-(the same routing as Pages). `/XYZ` and `/a/b/c` should be 404; `/ATL/DFW`, `/airline/W8`,
-`/ATL`, `/docs` and `/errors` should be 200 with no redirect, and `/ATL/DFW` should keep its URL.
-Also request a built file, such as `/assets/index-….js`: it must come back as `application/javascript`,
-not `text/html`. The `/assets/*` rule in `_redirects` is what keeps the two-segment rules from
-answering it with the app, which leaves the map blank.
+To test routing before a deploy, run `npm run build`, then `npx wrangler@4 pages dev app/dist` from
+the repo root so the middleware runs. `/ATL/DFW`, `/es/ATL/airline/DL`, `/airline/W8`, `/ATL`,
+`/app`, `/docs` and `/errors` should return 200 and keep their URL, and a built file such as
+`/assets/index-….js` should come back as `application/javascript`. `/yvr/lax` should redirect to
+`/YVR/LAX` and `/PBI` to `/DJT`. `/XYZ`, `/a/b/c`, `/foo/bar` and `/backup/backup.zip` should
+return 404. On a Windows drive, `/atl` returns 200 because the file lookup ignores case; Cloudflare
+doesn't, so check the lowercase redirect on the live site.
 
 ## Search engines and AI assistants
 

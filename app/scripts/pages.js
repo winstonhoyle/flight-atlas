@@ -42,15 +42,19 @@ export const monthStart = (month) => `${monthKey(month)}-01`;
 const andList = ({ tag }, items) =>
   new Intl.ListFormat(tag, { style: "long", type: "conjunction" }).format(items);
 
-/** The data month's sentence for a description, or nothing when the month is unknown. */
-const updated = (i18n, month) =>
-  month
-    ? [
-        i18n.t("Route map updated {month}.", {
-          month: monthText(i18n, month),
-        }),
-      ]
-    : [];
+/** `sentences` as one text, ending with the data month's sentence when the month is known. */
+const dated = (i18n, month, ...sentences) =>
+  [
+    ...sentences,
+    ...(month ? [i18n.t("Route map updated {month}.", { month: monthText(i18n, month) })] : []),
+  ].join(" ");
+
+/** Search engines cut descriptions at about 160 characters and flag ones much shorter than this. */
+export const MIN_DESCRIPTION = 110;
+
+/** The indexed pages whose description is shorter than `MIN_DESCRIPTION`. */
+export const shortDescriptions = (pages) =>
+  pages.filter((p) => !p.noindex && p.description.length < MIN_DESCRIPTION);
 
 /** The translator pages use when none is given. */
 export const ENGLISH = translator({}, DEFAULT_LOCALE);
@@ -78,8 +82,17 @@ const PUBLISHER = {
   name: SITE_NAME,
   url: `${SITE_URL}/`,
   logo: `${SITE_URL}/logo512.png`,
+  alternateName: "flightatlas.io",
+  description:
+    "A map of every direct flight route between airports in the Americas, built monthly from Wikipedia.",
+  sameAs: ["https://github.com/winstonhoyle/flight-atlas"],
 };
-const AUTHOR = { "@type": "Person", name: "Winston Hoyle", url: "https://github.com/winstonhoyle" };
+const AUTHOR = {
+  "@type": "Person",
+  name: "Winston Hoyle",
+  url: "https://github.com/winstonhoyle",
+  sameAs: ["https://github.com/winstonhoyle"],
+};
 
 /** Structured data for a page: its own nodes plus the WebPage around them, dated by the data month. */
 const graph = (i18n, url, title, month, crumbs, ...nodes) => ({
@@ -219,7 +232,7 @@ const page = (i18n, route, fields) => ({
   route,
   locale: i18n.locale,
   tag: i18n.tag,
-  noscript: i18n.t("You need to enable JavaScript to run this app."),
+  noscript: i18n.t("The interactive map needs JavaScript. The rest of this page works without it."),
   url: `${SITE_URL}${i18n.href(route)}`,
   imageAlt: i18n.t("Flight Atlas: a map of direct flight routes across the Americas."),
   ...fields,
@@ -503,7 +516,9 @@ export const routePage = (from, to, rows, names, airlines, i18n = ENGLISH, { mon
   const heading = routeHeading(i18n, a, b);
   const carriers = [...new Set(rows.map((r) => r[0]))].map((c) => airlines[c] ?? c).sort();
   const vars = { from: `${a.City || a.Name} (${a.IATA})`, to: `${b.City || b.Name} (${b.IATA})` };
-  const answer = [
+  const answer = dated(
+    i18n,
+    month,
     tn(
       "{n} airline flies nonstop from {from} to {to}: {airlines}.",
       "{n} airlines fly nonstop from {from} to {to}: {airlines}.",
@@ -516,8 +531,7 @@ export const routePage = (from, to, rows, names, airlines, i18n = ENGLISH, { mon
         distanceMiles(from.geometry.coordinates, to.geometry.coordinates),
       ),
     }),
-    ...updated(i18n, month),
-  ].join(" ");
+  );
   const qas = [
     { question: t("Which airlines fly nonstop from {from} to {to}?", vars), answer, body: "" },
   ];
@@ -556,11 +570,15 @@ export const routePage = (from, to, rows, names, airlines, i18n = ENGLISH, { mon
 /** `/changes`: every month's route changes, newest first. `history` is a list of `changes`. */
 export const changesIndexPage = (history, i18n = ENGLISH) => {
   const { t } = i18n;
+  const [latest] = history;
   return directoryPage(
     i18n,
     "/changes",
     t("Route changes by month"),
-    t("The nonstop routes airlines added and dropped in the Americas, month by month."),
+    [
+      t("The nonstop routes airlines added and dropped in the Americas, month by month."),
+      changeSummary(i18n, uniqueRoutes(latest.added), uniqueRoutes(latest.lost), latest.from),
+    ].join(" "),
     t("The nonstop routes airlines added and dropped in the Americas, month by month."),
     list(
       history.map(
@@ -700,7 +718,7 @@ export const airportPage = (
     noindex: p.destinations < MIN_INDEXED_DESTINATIONS,
     path: p.IATA,
     title,
-    description: [flights, ...updated(i18n, month)].join(" "),
+    description: dated(i18n, month, flights),
     heading,
     summary: tn(
       "{airport} has direct flights to {n} destination.",
@@ -816,7 +834,9 @@ export const airlinePage = (
   return page(i18n, route, {
     path: `airline/${code}`,
     title,
-    description: [
+    description: dated(
+      i18n,
+      month,
       abroad
         ? tn(
             "Every nonstop route {airline} flies to and from the Americas, across {n} airport.",
@@ -830,8 +850,7 @@ export const airlinePage = (
             origins.length,
             vars,
           ),
-      ...updated(i18n, month),
-    ].join(" "),
+    ),
     heading,
     summary: t("The direct routes {airline} flies from airports in the Americas.", {
       airline: name,
@@ -877,7 +896,7 @@ const departedPage = (
     noindex,
     month: monthKey(last),
     title,
-    description: summary,
+    description: `${summary} ${i18n.t("Its last nonstop routes are listed here.")}`,
     heading,
     summary,
     section: section(
@@ -974,7 +993,7 @@ export const errorsPage = (i18n = ENGLISH) => {
     locales: [DEFAULT_LOCALE],
     title,
     description: t(
-      "Wikipedia airport and airline pages the Flight Atlas scraper couldn't fully read, by airport and airline.",
+      "Wikipedia airport and airline pages the Flight Atlas scraper couldn't fully read, by airport and airline, so their routes may be missing from the map.",
     ),
     heading: t("Wikipedia data problems"),
     summary: t(
@@ -1186,7 +1205,8 @@ export const articlePage = (article, names = {}, airlines = {}, i18n = ENGLISH, 
   });
 };
 
-const BLOG_SUMMARY = "Changes in the nonstop routes of the Americas, from each month’s data.";
+const BLOG_SUMMARY =
+  "Articles on the nonstop routes airlines start and drop in the Americas, written from each month’s route data, with maps and tables.";
 
 /** `/blog`: every article by month, newest first. English only. */
 export const blogPage = (articles, i18n = ENGLISH) =>
@@ -1261,17 +1281,21 @@ ${urls.join("")}</urlset>
 };
 
 /** Every airport with a page, alphabetically. */
-export const airportsPage = (airports, i18n = ENGLISH) => {
+export const airportsPage = (airports, i18n = ENGLISH, month = null) => {
   const { t, tn } = i18n;
   const n = airports.length;
   return directoryPage(
     i18n,
     "/airports",
     t("All airports"),
-    tn(
-      "Direct flight routes from {n} airport in the Americas, on a map.",
-      "Direct flight routes from {n} airports in the Americas, on a map.",
-      n,
+    dated(
+      i18n,
+      month,
+      tn(
+        "Every airport in the Americas with nonstop flights: {n} airport, with its destinations and airlines on a map.",
+        "Every airport in the Americas with nonstop flights: {n} airports, each with its destinations and airlines on a map.",
+        n,
+      ),
     ),
     tn(
       "Direct flights from {n} airport in the Americas. Pick one to see where it flies.",
@@ -1291,17 +1315,21 @@ export const airportsPage = (airports, i18n = ENGLISH) => {
 };
 
 /** Every airline with a page, alphabetically: `airlines` are `{ code, name, airports }`. */
-export const airlinesPage = (airlines, i18n = ENGLISH) => {
+export const airlinesPage = (airlines, i18n = ENGLISH, month = null) => {
   const { t, tn } = i18n;
   const n = airlines.length;
   return directoryPage(
     i18n,
     "/airlines",
     t("All airlines"),
-    tn(
-      "The direct routes of {n} airline flying in the Americas, on a map.",
-      "The direct routes of {n} airlines flying in the Americas, on a map.",
-      n,
+    dated(
+      i18n,
+      month,
+      tn(
+        "{n} airline flies direct routes in the Americas. See every nonstop route it flies, on a map.",
+        "{n} airlines fly direct routes in the Americas. See every nonstop route each one flies, on a map.",
+        n,
+      ),
     ),
     tn(
       "{n} airline flies direct routes that touch the Americas. Pick one to see where it flies.",
@@ -1324,7 +1352,7 @@ export const airlinesPage = (airlines, i18n = ENGLISH) => {
  * `/rankings`: the airports with the most nonstop destinations and with the most airlines.
  * `airports` are features with `airlines`, their airline count, added to the properties.
  */
-export const rankingsPage = (airports, i18n = ENGLISH, count = 100) => {
+export const rankingsPage = (airports, i18n = ENGLISH, { count = 100, month = null } = {}) => {
   const { t, tn } = i18n;
   const ranked = (by, label) =>
     list(
@@ -1342,7 +1370,11 @@ export const rankingsPage = (airports, i18n = ENGLISH, count = 100) => {
     i18n,
     "/rankings",
     t("Airport rankings"),
-    t("The airports in the Americas with the most nonstop destinations and the most airlines."),
+    dated(
+      i18n,
+      month,
+      t("The airports in the Americas with the most nonstop destinations and the most airlines."),
+    ),
     t("The {n} airports with the most nonstop destinations, and the {n} with the most airlines.", {
       n: Math.min(count, airports.length),
     }),
@@ -1422,10 +1454,13 @@ const setAttr = (html, pattern, value) => {
 
 /** Copies the built index.html with the page's own head tags and a text summary inside #root. */
 export const renderPage = (template, page) => {
-  let html = template.replace(/<title>[^<]*<\/title>/, `<title>${escapeHtml(page.title)}</title>`);
+  let html = template.replace(
+    /<title\s*>[^<]*<\/title\s*>/,
+    `<title>${escapeHtml(page.title)}</title>`,
+  );
   html = html.replace(/<html lang="[^"]*">/, `<html lang="${page.tag}">`);
   html = html.replace(
-    /<noscript>[^<]*<\/noscript>/,
+    /<noscript\s*>[^<]*<\/noscript\s*>/,
     `<noscript>${escapeHtml(page.noscript)}</noscript>`,
   );
   html = setAttr(html, /(<meta\s+name="description"\s+content=")[^"]*(")/, page.description);
@@ -1490,6 +1525,7 @@ const aboutText = (i18n, stats) => {
         t(
           "Flight Atlas maps every direct flight route that touches an airport in the Americas, built each month from the Airlines and destinations tables on English Wikipedia.",
         ),
+        t("Flight Atlas (flightatlas.io) is not connected to other sites named Flight Atlas."),
         ...(stats
           ? [
               t("The data for {month} covers {airports} airports and {airlines} airlines.", {
@@ -1622,32 +1658,4 @@ export const sitemapXml = (entries, lastmod) => {
 ${urls.join("\n")}
 </urlset>
 `;
-};
-
-/**
- * The host's rewrite rules. A rule that matches two path segments would also answer /assets/index.js
- * and /es/ATL with the app, so each static path is let through first.
- */
-export const redirectRules = (locales = LOCALES, routes = []) => {
-  const others = locales.filter((l) => l !== DEFAULT_LOCALE);
-  return [
-    ["/assets/*", "/assets/:splat", 200],
-    ["/airline/:code", "/airline/:code", 200],
-    ["/changes/:month", "/changes/:month", 200],
-    ["/blog/:slug", "/blog/:slug", 200],
-    // shortcut: one static rule per route page; Pages allows 2,000. Past that, give every route a page and one dynamic rule.
-    ...routes.map(([src, dst]) => [`/${src}/${dst}`, `/${src}/${dst}`, 200]),
-    ...others.flatMap((l) => [
-      [`/${l}/airline/:code`, `/${l}/airline/:code`, 200],
-      [`/${l}/changes/:month`, `/${l}/changes/:month`, 200],
-      [`/${l}/:page`, `/${l}/:page`, 200],
-      [`/${l}/:airport/airline/:code`, `/${l}/app`, 200],
-      [`/${l}/:airport/:destination`, `/${l}/app`, 200],
-    ]),
-    ["/:airport/airline/:code", "/app", 200],
-    ["/:airport/:destination", "/app", 200],
-  ]
-    .map((rule) => rule.join(" "))
-    .join("\n")
-    .concat("\n");
 };

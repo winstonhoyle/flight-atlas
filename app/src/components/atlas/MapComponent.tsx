@@ -55,14 +55,8 @@ import {
   uniqueRoutes,
 } from "@/utils/routeChanges";
 import { fliesFromAbroad } from "@/i18n/pageText";
-import {
-  EMPTY_SELECTION,
-  buildSelectionPath,
-  selectionHeading,
-  selectionTitle,
-  type Selection,
-  type SelectionNames,
-} from "@/utils/selectionPath";
+import { selectionHeading, selectionTitle, type SelectionNames } from "@/utils/selectionPath";
+import { EMPTY_SELECTION, buildSelectionPath, type Selection } from "@/utils/selectionUrl";
 
 const HIT_TOLERANCE = 8;
 // Roughly half a tooltip's width and its height, in pixels.

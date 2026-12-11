@@ -48,18 +48,24 @@
           "@type": "Organization",
           "name": "Flight Atlas",
           "url": "https://flightatlas.io/",
-          "logo": "https://flightatlas.io/logo512.png"
+          "logo": "https://flightatlas.io/logo512.png",
+          "alternateName": "flightatlas.io",
+          "description": "A map of every direct flight route between airports in the Americas, built monthly from Wikipedia.",
+          "sameAs": ["https://github.com/winstonhoyle/flight-atlas"]
         },
         "author": {
           "@type": "Person",
           "name": "Winston Hoyle",
-          "url": "https://github.com/winstonhoyle"
+          "url": "https://github.com/winstonhoyle",
+          "sameAs": ["https://github.com/winstonhoyle"]
         }
       }
     </script>
   </head>
   <body>
-    <noscript>You need to enable JavaScript to run this app.</noscript>
+    <noscript
+      >The interactive map needs JavaScript. The rest of this page works without it.</noscript
+    >
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

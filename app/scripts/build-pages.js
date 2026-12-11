@@ -1,7 +1,7 @@
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { DEFAULT_LOCALE, LOCALES, translator } from "../src/i18n/translate.js";
+import { DEFAULT_LOCALE, LOCALES, translator, withLocale } from "../src/i18n/translate.js";
 import { monthKey } from "../src/utils/monthLinks.js";
 import { groupBy } from "../src/utils/groupBy.js";
 import { BLOG_DIR, loadBlog } from "./blog.js";
@@ -26,11 +26,12 @@ import {
   rankingsPage,
   routePage,
   notFoundPage,
-  redirectRules,
   renderPage,
   rssXml,
   sitemapXml,
   ENGLISH,
+  MIN_DESCRIPTION,
+  shortDescriptions,
 } from "./pages.js";
 
 const DIST = path.join(path.dirname(fileURLToPath(import.meta.url)), "..", "dist");
@@ -137,7 +138,7 @@ const pagesIn = (i18n, data, articles) => {
   }
   for (const changes of data.history) pages.push(changesPage(changes, names, airlines, i18n));
   if (data.history.length) pages.push(changesIndexPage(data.history, i18n));
-  pages.push(airportsPage(listed, i18n));
+  pages.push(airportsPage(listed, i18n, month));
   pages.push(
     rankingsPage(
       listed.map((f) => ({
@@ -148,6 +149,7 @@ const pagesIn = (i18n, data, articles) => {
         },
       })),
       i18n,
+      { month },
     ),
   );
   pages.push(
@@ -158,6 +160,7 @@ const pagesIn = (i18n, data, articles) => {
         airports: new Set(byAirline.get(code)?.map((r) => r[1])).size,
       })),
       i18n,
+      month,
     ),
   );
   return [homePage(listed, i18n, undefined, articles), ...pages];
@@ -181,6 +184,7 @@ const main = async () => {
   });
   let count = 0;
   let english = [];
+  const short = [];
 
   for (const locale of LOCALES) {
     // The blog is in English only, so no other language links to it.
@@ -188,8 +192,9 @@ const main = async () => {
     const i18n = { ...translatorFor(locale), blog: posts.length > 0 };
     const pages = pagesIn(i18n, data, posts);
     if (locale === DEFAULT_LOCALE) english = pages;
+    short.push(...shortDescriptions(pages).map((p) => withLocale(p.route, locale)));
     for (const page of pages) write(fileFor(locale, page.path), renderPage(template, page));
-    // What _redirects serves for /ATL/DFW and /ATL/airline/DL, which have no file of their own.
+    // What functions/_middleware.js serves for /ATL/DFW and /ATL/airline/DL, which have no file of their own.
     const shell = { ...homePage([], i18n), noindex: true };
     write(fileFor(locale, "app"), renderPage(template, shell));
     count += pages.length + 1;
@@ -205,7 +210,6 @@ const main = async () => {
     fs.copyFileSync(script, path.join(DIST, "sort-tables.js"));
   }
   write(path.join(DIST, "news-sitemap.xml"), newsXml(published));
-  fs.writeFileSync(path.join(DIST, "_redirects"), redirectRules(LOCALES, data?.routePages));
 
   const indexed = english.filter((p) => !p.noindex);
   const entries = [
@@ -225,6 +229,12 @@ const main = async () => {
   fs.writeFileSync(path.join(DIST, "llms.txt"), llmsTxt(data?.stats, published));
   fs.writeFileSync(path.join(DIST, `${INDEXNOW_KEY}.txt`), INDEXNOW_KEY);
   const urls = entries.reduce((n, e) => n + (e.locales ?? LOCALES).length, 0);
+  if (short.length) {
+    // shortcut: a warning while the airport and airline templates are frozen; make it an error once they pass.
+    console.warn(
+      `pages: ${short.length} indexed pages have descriptions under ${MIN_DESCRIPTION} characters, e.g. ${short.slice(0, 5).join(", ")}`,
+    );
+  }
   console.log(
     `pages: ${count + 1} pages in ${LOCALES.length} languages (${english.length - indexed.length} noindex in each) and a sitemap of ${urls} URLs`,
   );
