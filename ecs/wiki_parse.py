@@ -268,22 +268,37 @@ class ListedAirport:
     enplanements: int | None
 
 
-# The U.S., Mexico and Canada lists name and order their columns differently.
+# Each country's list names and orders its columns differently. Lowercase, without spaces around a slash.
 _LIST_COLUMNS = {
-    "city": ("City", "City served", "Community", "Location"),
-    "faa": ("FAA",),
-    "iata": ("IATA", "IATA code"),
-    "icao": ("ICAO", "ICAO code"),
-    "airport": ("Airport", "Airport name"),
-    "role": ("Role",),
-    "enplanements": ("Enplanements",),
+    "city": (
+        "city",
+        "city served",
+        "city served/location",
+        "city/town served",
+        "community",
+        "location",
+        "location served",
+    ),
+    "faa": ("faa",),
+    "iata": ("iata", "iata code"),
+    "icao": ("icao", "icao code"),
+    "airport": ("airport", "airport name"),
+    "role": ("role",),
+    "enplanements": ("enplanements",),
 }
 _LIST_END_SECTIONS = {"Military only airports", "Defunct airports"}
 
 
+def column_name(cell: Tag) -> str:
+    return re.sub(r"\s*/\s*", "/", clean_text(cell.get_text(" "))).lower()
+
+
 def clean_city(text: str) -> str:
-    """The city a list names, without a district after a dash or a trailing "metropolitan area"."""
-    city = re.split(r"\s+[–—-]\s+", text)[0]
+    """
+    The city a list names: the first of several, without a district after a dash, a note in brackets
+    or a trailing "metropolitan area".
+    """
+    city = re.split(r"\s+[–—-]\s+|\s*/\s*|\s*\(", text)[0]
     return re.sub(r"\s+metropolitan area$", "", city, flags=re.IGNORECASE)
 
 
@@ -292,7 +307,7 @@ def parse_airport_list(soup: BeautifulSoup) -> list[ListedAirport]:
     tables = []
     for table in soup.find_all("table", {"class": "wikitable"}):
         rows = table.find_all("tr")
-        names = [clean_text(c.get_text(" ")) for c in rows[0].find_all(["th", "td"])] if rows else []
+        names = [column_name(c) for c in rows[0].find_all(["th", "td"])] if rows else []
         if any(a in names for a in _LIST_COLUMNS["iata"]):
             columns = {
                 key: next((names.index(a) for a in aliases if a in names), None)

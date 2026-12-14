@@ -11,6 +11,7 @@ export const fliesFromAbroad: (
   coords: Record<string, Coordinates>,
 ) => boolean;
 export const monthLabel: (tag: string, year: number, month: number) => string;
+export const cityAndName: (p: { City: string; Name: string }) => string;
 export const airportName: (i18n: I18n, p: AirportFields) => string;
 export const airportTitle: (i18n: I18n, p: AirportFields, coordinates: Coordinates) => string;
 export const airlineTitle: (i18n: I18n, airline: string, abroad: boolean) => string;

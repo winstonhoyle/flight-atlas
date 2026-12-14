@@ -115,6 +115,18 @@ describe("renderPage", () => {
     expect(es).toContain('<meta name="robots" content="noindex" />');
   });
 
+  it("keeps French airport and airline pages out of search, and Spanish ones in", () => {
+    for (const build of [
+      (i18n) => airportPage(ATL, [], {}, {}, i18n),
+      (i18n) => airlinePage("DL", "Delta Air Lines", [], {}, i18n),
+    ]) {
+      expect(renderPage(TEMPLATE, build(translator({}, "fr")))).toContain("noindex");
+      const es = renderPage(TEMPLATE, build(translator({}, "es")));
+      expect(es).not.toContain("noindex");
+      expect(es).not.toContain('hreflang="fr-CA"');
+    }
+  });
+
   it("gives every page an image description that fits the shared image", () => {
     expect(renderPage(TEMPLATE, airportPage(ATL))).toContain(
       'content="Flight Atlas: a map of direct flight routes across the Americas."',
@@ -278,7 +290,7 @@ describe("languages", () => {
       '<link rel="alternate" hreflang="en" href="https://flightatlas.io/ATL" />',
     );
     expect(html).toContain(
-      '<link rel="alternate" hreflang="fr-CA" href="https://flightatlas.io/fr/ATL" />',
+      '<link rel="alternate" hreflang="pt-BR" href="https://flightatlas.io/pt/ATL" />',
     );
     expect(html).toContain(
       '<link rel="alternate" hreflang="x-default" href="https://flightatlas.io/ATL" />',

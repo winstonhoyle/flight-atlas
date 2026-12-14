@@ -361,16 +361,30 @@ The JSON-LD is a `@graph`: a `WebPage` with `dateModified` (the data month), the
 and the `FAQPage`. The home page's `WebSite` names the publisher and author; keep the copy in
 `index.html` in step with `homePage`.
 
-Titles are `Atlanta Airport (ATL): 248 Nonstop Destinations & Airlines` for airports (the airport
-name when a city is missing) and `Delta Air Lines Routes & Destinations Map` for airlines, with
-` | Flight Atlas` added only while the title stays within 60 characters. An airport outside the
-Americas, or an airline most of whose routes touch one, is titled `… to the Americas`, because the
-data only has its routes to and from the Americas; `inAmericas` is a longitude and latitude box
-until airports carry a country. The wording lives in `src/i18n/pageText.js` (plain JS with a
+Titles are `Atlanta Airport (ATL): 248 Nonstop Destinations & Airlines` for airports and
+`Delta Air Lines Routes & Destinations Map` for airlines, with ` | Flight Atlas` added only while
+the title stays within 60 characters. An airport outside the Americas, or an airline most of whose
+routes touch one, is titled `… to the Americas`, because the data only has its routes to and from
+the Americas; `inAmericas` is a longitude and latitude box. The wording lives in `src/i18n/pageText.js` (plain JS with a
 `.d.ts`, like `translate.js`), which both the build and the app use: `selectionTitle` and
 `selectionHeading` in `utils/selectionPath.ts` give the app's title and panel H1 the same text as
-the static page's title and H1. Descriptions name the three airlines with the most destinations
-and the data month (`dated` in `scripts/pages.js` adds the month to any description).
+the static page's title and H1.
+
+People search for a city or for its airport's own name, so `cityAndName` in `pageText.js` joins the
+two: `Bogotá El Dorado Airport (BOG)`. A name that starts with the city is used as it is (`Toronto
+Pearson`). The city stands alone when the name has it further in (Hartsfield–Jackson Atlanta) or
+when the result is over 36 characters (Puerto Vallarta). An airport with
+no city uses its Wikipedia name. Titles in every language and the translated headings and answers
+use it; to correct a city, edit the scraper's
+[`airport_cities.json`](../ecs/README.md#airport-cities).
+
+Descriptions name the three airlines with the most destinations and the data month (`dated` in
+`scripts/pages.js` adds the month to any description).
+
+Airport and airline pages are in search results in English, Spanish and Portuguese
+(`INDEXED_LOCALES`). The French ones are built and linked like the rest, with `noindex`, and stay out
+of the sitemap and the other languages' `hreflang` links. In every language an airport needs at least
+`MIN_INDEXED_DESTINATIONS` (3) destinations to be indexed.
 
 Every indexed page's description should be at least `MIN_DESCRIPTION` (110) characters long. The
 build lists the pages under it in every language (`shortDescriptions`), as a warning for now. A test
@@ -430,9 +444,10 @@ reads the sitemap instead.
 
 Set outside the repo, in dashboards:
 
-- Cloudflare, AI Crawl Control: search crawlers and agents are allowed. Training crawlers
-  (GPTBot, Amazonbot, Meta-ExternalAgent, and possibly PerplexityBot) are blocked by the
-  "Training" policy, which overrides the per-crawler switches. Bytespider is kept blocked.
+- Cloudflare, Security > Settings > AI Crawler and Agent access policies: Search, Agent and Training
+  are allowed. The Training policy also covers PerplexityBot, which finds pages for Perplexity's answers.
+- Cloudflare, AI Labyrinth and Bot fight mode: off. AI Labyrinth adds hidden links to the pages that
+  crawlers get, and Bot fight mode can challenge crawlers.
 - Cloudflare, Crawler Hints: on. It mostly reports static files, which is why IndexNow also runs
   from CI.
 - Google Search Console and Bing Webmaster Tools both have the sitemap. Bing's AI Performance
@@ -468,8 +483,9 @@ count, with `const { t, tn } = useI18n()` in a component. Make each sentence one
 `{placeholders}`, never several pieces glued together, so a language can reorder it. A link inside
 a sentence uses `rich()` from `src/i18n/rich.tsx`. Airport, airline, and city names are not
 translated, and neither are the problem messages the scraper writes. In headings and answers, translated pages name
-an airport by its city ("Aeropuerto de Reno", from `airportName` in `src/i18n/pageText.js`) rather
-than by its English Wikipedia name. An airport with no city keeps its English name, so
+an airport by its city, with its own name when that differs ("Aeropuerto de Reno", "Aeropuerto de
+Bogotá El Dorado", from `airportName` in `src/i18n/pageText.js`), rather than by its full English
+Wikipedia name. An airport with no city keeps its English name, so
 `translator()` turns a French `l'{place}` into `le {place}` when the name starts with a consonant
 ("le Zurich Airport").
 

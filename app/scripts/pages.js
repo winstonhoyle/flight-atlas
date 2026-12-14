@@ -141,6 +141,14 @@ const destinations = ({ tn }, n) => tn("{n} destination", "{n} destinations", n)
 /** Airports with fewer destinations stay out of the sitemap and search results. */
 export const MIN_INDEXED_DESTINATIONS = 3;
 
+/** The languages whose airport and airline pages are in the sitemap and search results. */
+const INDEXED_LOCALES = ["en", "es", "pt"];
+
+const indexing = ({ locale }, noindex = false) => ({
+  noindex: noindex || !INDEXED_LOCALES.includes(locale),
+  locales: INDEXED_LOCALES,
+});
+
 export const link = (href, text) => `<a href="${href}">${escapeHtml(text)}</a>`;
 export const list = (items, tag = "ul") =>
   `<${tag}>${items.map((item) => `<li>${item}</li>`).join("")}</${tag}>`;
@@ -725,7 +733,7 @@ export const airportPage = (
       ]
     : [];
   return page(i18n, route, {
-    noindex: p.destinations < MIN_INDEXED_DESTINATIONS,
+    ...indexing(i18n, p.destinations < MIN_INDEXED_DESTINATIONS),
     path: p.IATA,
     title,
     description: dated(i18n, month, flights),
@@ -842,6 +850,7 @@ export const airlinePage = (
       ]
     : [];
   return page(i18n, route, {
+    ...indexing(i18n),
     path: `airline/${code}`,
     title,
     description: dated(
@@ -909,7 +918,7 @@ const departedPage = (
   );
   return page(i18n, route, {
     path: route.slice(1),
-    noindex,
+    ...indexing(i18n, noindex),
     month: monthKey(last),
     title,
     description: `${summary} ${i18n.t("Its last nonstop routes are listed here.")}`,

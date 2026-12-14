@@ -28,9 +28,40 @@ export const monthLabel = (tag, year, month) =>
     Date.UTC(year, month - 1),
   );
 
-const place = ({ t }, p) => (p.City ? t("{city} Airport", { city: p.City }) : p.Name);
+/** The longest city and name that leaves the airport's code within MAX_TITLE. */
+const MAX_PLACE = 36;
 
-/** The airport's name for a heading: Wikipedia's English name in English, "Aeropuerto de Reno" elsewhere. */
+/** Lowercase words without accents or punctuation, padded so that `includes` matches whole words. */
+const words = (text) =>
+  ` ${text
+    .normalize("NFD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim()} `;
+
+/** "Toronto Pearson International Airport" without what kind of airport it is. */
+const AIRPORT_KIND =
+  /(\s+(International|Regional|Municipal|National|Water))*\s+(Airport|Airfield|Aerodrome|Heliport|Seaplane Base|Space Base|Flight Centre|Jetport|Sunport)$/;
+
+/**
+ * The city with the airport's own name, as people search for either: "Bogotá El Dorado", "Toronto
+ * Pearson". The city alone when the name has it further in (Hartsfield–Jackson Atlanta), when the
+ * city has the name (Sandy Lake First Nation), or when the result is too long for a title.
+ */
+export const cityAndName = ({ City, Name }) => {
+  const own = Name.replace(/\s*\([^)]*\)/g, "").replace(AIRPORT_KIND, "");
+  // "Washington, D.C." is "Washington" in an airport's name.
+  const city = words(City.split(",")[0]);
+  if (words(City).includes(words(own))) return City;
+  const both = words(own).startsWith(city) ? own : `${City} ${own}`;
+  const cityInside = both !== own && words(own).includes(city);
+  return cityInside || both.length > MAX_PLACE ? City : both;
+};
+
+const place = ({ t }, p) => (p.City ? t("{city} Airport", { city: cityAndName(p) }) : p.Name);
+
+/** The airport's name for a heading: Wikipedia's English name in English, "Aeropuerto de Boston Logan" elsewhere. */
 export const airportName = (i18n, p) => (i18n.locale === "en" ? p.Name : place(i18n, p));
 
 /** `p` is an airport's properties, `coordinates` its [lon, lat]. */

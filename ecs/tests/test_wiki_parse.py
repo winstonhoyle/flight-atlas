@@ -123,13 +123,27 @@ def test_mexico_list_keeps_civil_airports_with_an_iata_code():
     [
         ("Buenos Aires metropolitan area", "Buenos Aires"),
         ("Brasília – Lago Sul", "Brasília"),
-        ("São Paulo / Guarulhos", "São Paulo / Guarulhos"),
-        ("Wilkes-Barre / Scranton", "Wilkes-Barre / Scranton"),
+        ("São Paulo / Guarulhos", "São Paulo"),
+        ("Cincinnati/Covington", "Cincinnati"),
+        ("Nuuk (Godthåb)", "Nuuk"),
+        ("Washington, D.C. / Dulles / Chantilly", "Washington, D.C."),
         ("Winston-Salem", "Winston-Salem"),
     ],
 )
-def test_clean_city_drops_districts_and_metropolitan_area(cell, city):
+def test_clean_city_keeps_one_place(cell, city):
     assert clean_city(cell) == city
+
+
+@pytest.mark.parametrize(
+    "heading", ["City served / location", "City served / Location", "Location served", "City/town served", "LOCATION"]
+)
+def test_list_reads_the_city_under_each_heading(heading):
+    soup = html(
+        f'<table class="wikitable"><tr><th>{heading}</th><th>IATA</th><th>Airport name</th></tr>'
+        '<tr><td>Bogotá</td><td>BOG</td><td><a href="/wiki/El_Dorado_International_Airport">El Dorado</a></td></tr>'
+        "</table>"
+    )
+    assert [(a.iata, a.city) for a in parse_airport_list(soup)] == [("BOG", "Bogotá")]
 
 
 def test_canada_list_reads_both_tables_and_skips_list_links():

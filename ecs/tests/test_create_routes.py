@@ -783,6 +783,31 @@ def test_normalizing_a_past_month(local_output, monkeypatch):
     ]
 
 
+def test_airport_cities_replace_the_list_and_fill_airports_on_no_list(local_output):
+    write_month(
+        local_output,
+        "10",
+        [
+            feature("YEG", "Edmonton International Airport", city="Nisku"),
+            feature("LHR", "Heathrow Airport"),
+            feature("BOS", "Logan International Airport", city="Boston"),
+            feature("AUK", "Alakanuk Airport"),
+        ],
+        [["YEG", "LHR", ["AC"]], ["BOS", "AUK", ["AC"]]],
+        {"AC": "Air Canada"},
+    )
+
+    create_routes.normalize_month(SNAPSHOT)
+
+    airports = read_json(local_output, "2026/10/airports.json")["features"]
+    assert {f["properties"]["IATA"]: f["properties"]["City"] for f in airports} == {
+        "YEG": "Edmonton",
+        "LHR": "London",
+        "BOS": "Boston",
+        "AUK": None,
+    }
+
+
 BETHEL = WIKI + "Bethel_Airport"
 
 

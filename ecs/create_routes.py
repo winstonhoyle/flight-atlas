@@ -105,6 +105,10 @@ with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "airlines.jso
     AIRLINES: dict[str, dict] = json.load(f)
 airline_codes_dict = {name: entry["code"] for name, entry in AIRLINES.items()}
 
+# Cities by IATA code, for airports whose list page names no city, or not the one travelers look for.
+with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "airport_cities.json"), encoding="utf-8") as f:
+    AIRPORT_CITIES: dict[str, str] = json.load(f)
+
 
 def get(url: str, attempts: int = 6, **params) -> requests.Response:
     """Wikimedia answers 429 when the scraper goes too fast; wait as long as it asks."""
@@ -643,7 +647,7 @@ def airports_body(airports_df: pd.DataFrame) -> dict:
                 "FAA": row.FAA if isinstance(row.FAA, str) and row.FAA else None,
                 "IATA": row.IATA,
                 "Name": row.title,
-                "City": row.City if isinstance(row.City, str) and row.City else None,
+                "City": AIRPORT_CITIES.get(row.IATA) or (row.City if isinstance(row.City, str) and row.City else None),
                 "url": row.url,
                 "destinations": int(row.destinations),
             },

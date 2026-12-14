@@ -10,7 +10,7 @@ Central American, Caribbean and South American countries and territories in
 
 | File | Contents |
 | --- | --- |
-| `airports.json` | GeoJSON points: listed airports plus the overseas and remote airports they fly to, with destination counts. `City` is the list page's city column, without a district after a dash or a trailing "metropolitan area" (`clean_city`); the site uses it in page titles |
+| `airports.json` | GeoJSON points: listed airports plus the overseas and remote airports they fly to, with destination counts. `City` is the list page's city column, cut to one place (`clean_city`), unless [`airport_cities.json`](#airport-cities) has the airport; the site uses it in page titles and the map's search |
 | `airlines.json` | Airline code to name |
 | `routes.json` | `[src_airport, dst_airport, [airline_codes]]`, one row per direction; a code ends in `:s`, `:c` or `:sc` for seasonal, charter or seasonal charter service |
 | `problems.json` | Wikipedia pages it couldn't fully read, by the airport and airline they affect; shown at [flightatlas.io/errors](https://flightatlas.io/errors) |
@@ -50,29 +50,23 @@ The site shows the new snapshot within an hour: the Lambda rereads `snapshots.js
 minutes, and Cloudflare caches the newest month for an hour (see
 [lambda/README.md](../lambda/README.md#request-flow)).
 
-To scrape again on AWS, after CI has deployed the scraper. Fargate is blocked in us-west-1 (`BlockedException`,
-a vCPU quota of 0), so the task runs in us-west-2, in a cluster Terraform doesn't manage, and logs to us-west-1.
-Its task definition isn't updated by CI: register the deployed one there first, or it runs an old scraper.
+To scrape again on AWS, start the scheduled task by hand. It runs in us-west-2 with the image CI last
+deployed, and logs to us-west-1.
 
 ```bash
 export AWS_PAGER=""
-aws ecs describe-task-definition --region us-west-1 --task-definition flights-scraper \
-  --query taskDefinition --output json | .venv/bin/python -c '
-import json, sys
-keep = ("family", "taskRoleArn", "executionRoleArn", "networkMode", "containerDefinitions",
-        "requiresCompatibilities", "cpu", "memory")
-d = json.load(sys.stdin)
-print(json.dumps({k: d[k] for k in keep}))' > /tmp/flights-task.json
-aws ecs register-task-definition --region us-west-2 --cli-input-json file:///tmp/flights-task.json \
-  --query 'taskDefinition.[taskDefinitionArn,containerDefinitions[0].image]' --output text
 SUBNETS=$(aws ec2 describe-subnets --region us-west-2 --filters Name=default-for-az,Values=true \
   --query 'join(`,`, Subnets[:2].SubnetId)' --output text)
-aws ecs run-task --region us-west-2 --cluster flights-cluster --task-definition flights-scraper \
+aws ecs run-task --region us-west-2 --cluster flight-atlas-scraper --task-definition flights-scraper \
   --launch-type FARGATE \
   --network-configuration "awsvpcConfiguration={subnets=[$SUBNETS],assignPublicIp=ENABLED}" \
   --query '[tasks[0].taskArn,failures]' --output text
 aws logs tail /ecs/flights-scraper --region us-west-1 --since 5m --follow
 ```
+
+To check that a task can start without scraping, add
+`--overrides '{"containerOverrides":[{"name":"flights-scraper","command":["python","-c","print(\"ok\")"]}]}'`
+to `run-task`; the log shows `ok`.
 
 Run it before the month ends in UTC: it overwrites the current month. When it has finished, run
 the "Build and Deploy" workflow by hand. The build never reads a cached copy of the API; the map's readers may
@@ -91,6 +85,33 @@ for the run. When Wikipedia answers `429`, the scraper waits as long as it asks 
 For S3 output, the files are written to a local temp folder first and uploaded once every
 file exists. Every run appends its log to `ecs/scrape.log` (gitignored), including the traceback
 if it crashes.
+
+## Airport cities
+
+The city comes from the list page. `_LIST_COLUMNS` in `wiki_parse.py` has the headings a city column
+goes by ("City served / Location", "Community"), and `clean_city` takes the first place in it.
+
+`airport_cities.json` holds the exceptions, by IATA code: lists with no city column (Guadeloupe),
+lists that name the town the airport stands in (Nisku for Edmonton), and airports on no list
+(Heathrow). It replaces whatever the list says. `airports_body` applies it to every snapshot written.
+
+When a whole country has no cities, add its heading to `_LIST_COLUMNS` instead of adding its airports
+here one by one.
+
+To add or correct a city:
+
+1. Add `"CODE": "City"` in code order. Use one place, without slashes or brackets; add the
+   island when people search for it too (`Oranjestad, Aruba`), or the country or state when the city
+   alone reads as somewhere else (`Barcelona, Venezuela`).
+2. Run `make py-check`.
+3. Scrape, or apply it to a month in S3 without scraping: from `ecs/` with AWS credentials, this
+   rewrites that month's files from the saved ones. It doesn't read the list pages.
+
+   ```bash
+   ../.venv/bin/python create_routes.py --normalize 2026 12
+   ```
+
+4. Rebuild the site (the "Build and Deploy" workflow) so the static pages pick it up.
 
 ## Limits to watch
 
@@ -128,6 +149,7 @@ From `ecs/.env` (copy [`.env.sample`](.env.sample)) or the environment:
 | --- | --- |
 | `create_routes.py` | The run: fetches pages, resolves redirects and airline codes, writes the JSON |
 | `wiki_parse.py` | Every function that reads Wikipedia HTML. No network calls |
+| `airlines.json`, `airport_cities.json` | Data the code looks up: airline codes by name, and cities by airport code |
 | `tests/` | pytest for both, with saved pages in `tests/fixtures/` |
 
 ## Wikipedia quirks the parser handles
