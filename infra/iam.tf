@@ -146,7 +146,7 @@ resource "aws_iam_role_policy" "ecs_events_policy" {
       {
         Effect   = "Allow",
         Action   = "ecs:RunTask",
-        Resource = "arn:aws:ecs:${var.region}:${data.aws_caller_identity.current.account_id}:task-definition/${aws_ecs_task_definition.flights_task.family}:*"
+        Resource = "arn:aws:ecs:${var.scraper_region}:${data.aws_caller_identity.current.account_id}:task-definition/${aws_ecs_task_definition.flights_task.family}:*"
       },
       {
         Effect = "Allow",

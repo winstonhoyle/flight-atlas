@@ -9,8 +9,8 @@ in the `flightatlas-terraform-state` S3 bucket with S3 native locking.
 | --- | --- |
 | `main.tf` | Terraform settings, S3 backend, AWS and Cloudflare providers |
 | `variables.tf` | Input variables and defaults |
-| `network.tf` | VPC, public subnets, internet gateway, route table, security group for the scraper task |
-| `compute.tf` | ECR repository and lifecycle policy, ECS cluster, task, and service, monthly schedule, the Lambda |
+| `network.tf` | Looks up the default VPC and subnets the scraper task uses |
+| `compute.tf` | ECR repository and lifecycle policy, ECS cluster and task, monthly schedule, the Lambda |
 | `data.tf` | The S3 bucket the scraper writes and the Lambda reads |
 | `api.tf` | API Gateway HTTP API, routes, throttling, custom domain, ACM certificate |
 | `dns.tf` | Route 53 zone and records, Cloudflare `www` and `api` records |
@@ -85,9 +85,10 @@ The ECR lifecycle policy keeps the five newest `lambda-*` and `ecs-*` images.
 
 ## The scraper task
 
-The ECS service runs at `desired_count = 0`, and the EventBridge rule starts the task on the
-first of each month at 00:00 UTC. Its log goes to the `/ecs/flights-scraper` CloudWatch group
-(kept 30 days). To run it by hand, see [ecs/README.md](../ecs/README.md#monthly-refresh).
+An EventBridge rule starts the task on the first of each month at 00:00 UTC. The cluster, task, rule
+and launch alarm are in `scraper_region` (us-west-2), because the account can't run Fargate tasks in
+us-west-1; everything else is in `region`. The log goes to the `/ecs/flights-scraper` CloudWatch
+group in us-west-1 (kept 30 days). To run it by hand, see [ecs/README.md](../ecs/README.md#monthly-refresh).
 
 ## DNS
 
@@ -111,7 +112,8 @@ for the newest snapshot, a year for a past one, and never for errors.
 ## Alerts
 
 Alarms and budget alerts go to `alert_email` (in `variables.tf`). After the first apply, AWS
-emails a confirmation link for the SNS subscription; alarms arrive only once it's clicked.
+emails a confirmation link for each of the two SNS subscriptions (one per region, as an alarm can only
+notify its own); alarms arrive only once it's clicked.
 
 - `flight-atlas-api-5xx`: 3 or more `5xx` responses in 5 minutes.
 - `flight-atlas-lambda-errors`: the Lambda crashed, timed out, or couldn't start (a deleted image shows up here).

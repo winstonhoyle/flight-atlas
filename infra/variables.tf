@@ -7,6 +7,12 @@ variable "region" {
   default     = "us-west-1"
 }
 
+variable "scraper_region" {
+  description = "AWS region the monthly scraper runs in; the account can't run Fargate tasks in us-west-1"
+  type        = string
+  default     = "us-west-2"
+}
+
 # ------------------------------
 # S3 Buckets
 # ------------------------------

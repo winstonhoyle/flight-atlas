@@ -12,6 +12,19 @@ resource "aws_sns_topic_subscription" "alerts_email" {
   endpoint  = var.alert_email
 }
 
+# An alarm can only notify a topic in its own region.
+resource "aws_sns_topic" "scraper_alerts" {
+  region = var.scraper_region
+  name   = "flight-atlas-scraper-alerts"
+}
+
+resource "aws_sns_topic_subscription" "scraper_alerts_email" {
+  region    = var.scraper_region
+  topic_arn = aws_sns_topic.scraper_alerts.arn
+  protocol  = "email"
+  endpoint  = var.alert_email
+}
+
 resource "aws_cloudwatch_metric_alarm" "api_5xx" {
   alarm_name          = "flight-atlas-api-5xx"
   alarm_description   = "The API answered 5xx at least 3 times in 5 minutes."
@@ -29,6 +42,7 @@ resource "aws_cloudwatch_metric_alarm" "api_5xx" {
 }
 
 resource "aws_cloudwatch_metric_alarm" "scraper_launch" {
+  region              = var.scraper_region
   alarm_name          = "flight-atlas-scraper-launch"
   alarm_description   = "EventBridge couldn't start the monthly scraper task."
   namespace           = "AWS/Events"
@@ -40,7 +54,7 @@ resource "aws_cloudwatch_metric_alarm" "scraper_launch" {
   threshold           = 1
   comparison_operator = "GreaterThanOrEqualToThreshold"
   treat_missing_data  = "notBreaching"
-  alarm_actions       = [aws_sns_topic.alerts.arn]
+  alarm_actions       = [aws_sns_topic.scraper_alerts.arn]
 }
 
 resource "aws_cloudwatch_metric_alarm" "lambda_errors" {

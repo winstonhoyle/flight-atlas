@@ -27,13 +27,15 @@ resource "aws_ecr_lifecycle_policy" "flight_atlas_policy" {
 }
 
 ############################################################
-# ECS cluster, task definition & service
+# ECS cluster & task definition
 ############################################################
 resource "aws_ecs_cluster" "flights_cluster" {
-  name = "flights-cluster"
+  region = var.scraper_region
+  name   = "flight-atlas-scraper"
 }
 
 resource "aws_ecs_task_definition" "flights_task" {
+  region                   = var.scraper_region
   family                   = "flights-scraper"
   requires_compatibilities = ["FARGATE"]
   network_mode             = "awsvpc"
@@ -61,24 +63,6 @@ resource "aws_ecs_task_definition" "flights_task" {
   }])
 }
 
-# desired_count = 0: the scraper runs via the monthly scheduled task below, not
-# as a persistent service. Set to 1 only to run it continuously.
-resource "aws_ecs_service" "flight_atlas_service" {
-  name            = "flight-atlas-service"
-  cluster         = aws_ecs_cluster.flights_cluster.id
-  task_definition = aws_ecs_task_definition.flights_task.arn
-  desired_count   = 0
-  launch_type     = "FARGATE"
-
-  network_configuration {
-    subnets          = local.public_subnet_ids
-    security_groups  = [aws_security_group.ecs_sg.id]
-    assign_public_ip = true
-  }
-
-  depends_on = [aws_internet_gateway.ecs_igw]
-}
-
 resource "aws_cloudwatch_log_group" "flights_scraper" {
   name              = "/ecs/flights-scraper"
   retention_in_days = 30
@@ -88,12 +72,14 @@ resource "aws_cloudwatch_log_group" "flights_scraper" {
 # Monthly scheduled scraper run
 ############################################################
 resource "aws_cloudwatch_event_rule" "monthly_schedule" {
+  region              = var.scraper_region
   name                = "flights_monthly_schedule"
   description         = "Trigger flights scraper ECS task on the 1st of every month"
   schedule_expression = "cron(0 0 1 * ? *)"
 }
 
 resource "aws_cloudwatch_event_target" "monthly_ecs_target" {
+  region    = var.scraper_region
   rule      = aws_cloudwatch_event_rule.monthly_schedule.name
   target_id = "flights-monthly-ecs"
 
@@ -104,8 +90,7 @@ resource "aws_cloudwatch_event_target" "monthly_ecs_target" {
     task_definition_arn = aws_ecs_task_definition.flights_task.arn
     launch_type         = "FARGATE"
     network_configuration {
-      subnets          = local.public_subnet_ids
-      security_groups  = [aws_security_group.ecs_sg.id]
+      subnets          = data.aws_subnets.scraper.ids
       assign_public_ip = true
     }
   }
