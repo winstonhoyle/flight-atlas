@@ -89,3 +89,46 @@ resource "cloudflare_record" "dmarc" {
   content = "v=DMARC1; p=reject; sp=reject; adkim=s; aspf=s"
   ttl     = 3600
 }
+
+# Proves to Google Search Console who owns the domain.
+resource "cloudflare_record" "google_site_verification" {
+  zone_id = var.cloudflare_zone_io_id
+  name    = local.domain
+  type    = "TXT"
+  content = "\"google-site-verification=fGoCM4XXdbAZnZ7HNiSFC7DmssXRU75pbV4NlZXSa64\""
+  ttl     = 3600
+}
+
+# ACM renews the API's certificate through this record.
+resource "cloudflare_record" "api_cert_validation" {
+  for_each = {
+    for dvo in aws_acm_certificate.api_cert.domain_validation_options :
+    dvo.domain_name => dvo
+  }
+
+  zone_id = var.cloudflare_zone_io_id
+  name    = trimsuffix(each.value.resource_record_name, ".${local.domain}.")
+  type    = each.value.resource_record_type
+  content = trimsuffix(each.value.resource_record_value, ".")
+  ttl     = 1
+}
+
+# Lets Amazon issue the API's certificate. Cloudflare adds its own authorities.
+resource "cloudflare_record" "caa" {
+  for_each = toset(["amazon.com", "amazonaws.com", "amazontrust.com", "awstrust.com"])
+
+  zone_id = var.cloudflare_zone_io_id
+  name    = local.domain
+  type    = "CAA"
+  ttl     = 1
+
+  data {
+    flags = "0"
+    tag   = "issue"
+    value = each.value
+  }
+}
+
+resource "cloudflare_zone_dnssec" "flightatlas_io" {
+  zone_id = var.cloudflare_zone_io_id
+}

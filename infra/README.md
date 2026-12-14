@@ -13,19 +13,23 @@ in the `flightatlas-terraform-state` S3 bucket with S3 native locking.
 | `compute.tf` | ECR repository and lifecycle policy, ECS cluster and task, monthly schedule, the Lambda |
 | `data.tf` | The S3 bucket the scraper writes and the Lambda reads |
 | `api.tf` | API Gateway HTTP API, routes, throttling, custom domain, ACM certificate |
-| `dns.tf` | Route 53 zone and records, Cloudflare `www` and `api` records |
+| `dns.tf` | Route 53 zone and records, every Cloudflare DNS record, DNSSEC |
+| `pages.tf` | The Cloudflare Pages project and its domain |
 | `edge.tf` | Cloudflare SSL mode, `www` redirect, API rate limit and cache rules |
 | `alerts.tf` | SNS email topic, API 5xx, Lambda error and scraper launch alarms, monthly budget |
 | `iam.tf` | Roles and policies for ECS, the Lambda, and EventBridge |
 
-Cloudflare Pages itself is not in Terraform; CI deploys the app to it.
+CI deploys the app to Cloudflare Pages with wrangler, so the project's own GitHub builds are off.
+`prevent_destroy` guards the project, because replacing it takes the site down. Cloudflare's bot and AI
+crawler settings, Crawler Hints and Web Analytics are set in the dashboard
+([app/README.md](../app/README.md) lists them).
 
 ## Prerequisites
 
 - Terraform 1.10 or later (the S3 lockfile needs it; CI uses 1.13.3)
 - The AWS CLI, signed in to the account, region `us-west-1`
 - Docker, to build and push the images with the [root `Makefile`](../Makefile)
-- A Cloudflare API token for the `flightatlas.io` zone with Zone Read and these Edit permissions: DNS, Zone Settings, Zone WAF, Cache Rules, and Single Redirect. CI uses the same token from the `CLOUDFLARE_API_TOKEN` secret
+- A Cloudflare API token for the `flightatlas.io` zone with Zone Read and these Edit permissions: DNS, Zone Settings, Zone WAF, Cache Rules, and Single Redirect, plus Cloudflare Pages Edit on the account. CI uses the same token from the `CLOUDFLARE_API_TOKEN` secret
 
 ## Credentials
 
