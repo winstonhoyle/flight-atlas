@@ -12,11 +12,11 @@ in the `flightatlas-terraform-state` S3 bucket with S3 native locking.
 | `network.tf` | Looks up the default VPC and subnets the scraper task uses |
 | `compute.tf` | ECR repository and lifecycle policy, ECS cluster and task, monthly schedule, the Lambda |
 | `data.tf` | The S3 bucket the scraper writes and the Lambda reads |
-| `api.tf` | API Gateway HTTP API, routes, throttling, custom domain, ACM certificate |
+| `api.tf` | API Gateway HTTP API, routes, throttling, access log, custom domain, ACM certificate |
 | `dns.tf` | Route 53 zone and records, every Cloudflare DNS record, DNSSEC |
 | `pages.tf` | The Cloudflare Pages project and its domain |
-| `edge.tf` | Cloudflare SSL mode, `www` redirect, API rate limit and cache rules |
-| `alerts.tf` | SNS email topic, API 5xx, Lambda error and scraper launch alarms, monthly budget |
+| `edge.tf` | Cloudflare SSL mode, `www` redirect, API rate limit, cache rules and Tiered Cache |
+| `alerts.tf` | SNS email topic, API 5xx, Lambda error, Lambda throttle and scraper launch alarms, monthly budget |
 | `iam.tf` | Roles and policies for ECS, the Lambda, and EventBridge |
 
 CI deploys the app to Cloudflare Pages with wrangler, so the project's own GitHub builds are off.
@@ -104,14 +104,19 @@ but answers no queries.
 
 ## Rate limiting and caching
 
-Two limits apply to the API:
+Every API limit comes from `lambda_account_concurrency` (default 40), the account's Lambda limit in
+the region, shared with the WMATA function:
 
-- Cloudflare blocks an IP for 10 seconds after `api_rate_limit_per_ip` requests (default 100) in 10 seconds.
-- The API Gateway `$default` stage throttles all traffic together to `api_throttle_rate_limit` requests per second with bursts up to `api_throttle_burst_limit` (defaults 50 and 100), and answers `429` above that.
+- Cloudflare blocks an IP for 10 seconds after 40 requests in 10 seconds.
+- API Gateway allows 15 requests per second with bursts of 25 and answers `429` above that. The two
+  add up to 40, so a burst gets `429`s instead of `5xx`s from a throttled Lambda.
 
 The default `execute-api` URL is disabled, so every request comes through `api.flightatlas.io`
 and Cloudflare. Cloudflare caches responses for as long as their `Cache-Control` allows: an hour
-for the newest snapshot, a year for a past one, and never for errors.
+for the newest snapshot, a year for a past one, and never for errors. Tiered Cache lets Cloudflare's locations share those copies.
+
+API Gateway logs each request it gets (path, status, user agent) to `/aws/apigateway/flight-atlas`, kept 30 days.
+Client IPs are only in Cloudflare.
 
 ## Alerts
 
@@ -121,6 +126,7 @@ notify its own); alarms arrive only once it's clicked.
 
 - `flight-atlas-api-5xx`: 3 or more `5xx` responses in 5 minutes.
 - `flight-atlas-lambda-errors`: the Lambda crashed, timed out, or couldn't start (a deleted image shows up here).
+- `flight-atlas-lambda-throttles`: the concurrency limit was reached and Lambda turned requests away.
 - `flight-atlas-scraper-launch`: EventBridge couldn't start the monthly scraper task (a blocked `RunTask` shows up here). It doesn't catch a task that starts and then fails; check the `/ecs/flights-scraper` log for that.
 - `flight-atlas-monthly`: actual spend passes 80% of `monthly_budget_usd` (default 10), or the forecast passes 100%.
 

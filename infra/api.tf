@@ -35,6 +35,12 @@ resource "aws_apigatewayv2_route" "routes" {
   target    = "integrations/${aws_apigatewayv2_integration.flights_integration.id}"
 }
 
+# Rate plus burst equals the Lambda limit, so excess requests get 429 instead of 5xx.
+locals {
+  api_throttle_rate_limit  = floor(var.lambda_account_concurrency * 3 / 8)
+  api_throttle_burst_limit = var.lambda_account_concurrency - local.api_throttle_rate_limit
+}
+
 # auto_deploy handles deployments; no explicit aws_apigatewayv2_deployment needed.
 resource "aws_apigatewayv2_stage" "flights_stage" {
   api_id      = aws_apigatewayv2_api.flights_api.id
@@ -42,9 +48,29 @@ resource "aws_apigatewayv2_stage" "flights_stage" {
   auto_deploy = true
 
   default_route_settings {
-    throttling_rate_limit  = var.api_throttle_rate_limit
-    throttling_burst_limit = var.api_throttle_burst_limit
+    throttling_rate_limit  = local.api_throttle_rate_limit
+    throttling_burst_limit = local.api_throttle_burst_limit
   }
+
+  # Client IPs are in Cloudflare's logs, not these.
+  access_log_settings {
+    destination_arn = aws_cloudwatch_log_group.api_access.arn
+    format = jsonencode({
+      requestId        = "$context.requestId"
+      time             = "$context.requestTime"
+      method           = "$context.httpMethod"
+      path             = "$context.path"
+      status           = "$context.status"
+      latencyMs        = "$context.responseLatency"
+      userAgent        = "$context.identity.userAgent"
+      integrationError = "$context.integrationErrorMessage"
+    })
+  }
+}
+
+resource "aws_cloudwatch_log_group" "api_access" {
+  name              = "/aws/apigateway/flight-atlas"
+  retention_in_days = 30
 }
 
 resource "aws_apigatewayv2_domain_name" "api_domain" {

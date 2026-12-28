@@ -34,22 +34,15 @@ variable "image_tag" {
 # ------------------------------
 # API rate limiting
 # ------------------------------
-variable "api_throttle_rate_limit" {
-  description = "Steady-state requests per second allowed across the whole API"
+variable "lambda_account_concurrency" {
+  description = "Account Lambda concurrency limit in this region; sets every API limit"
   type        = number
-  default     = 50
-}
+  default     = 40
 
-variable "api_throttle_burst_limit" {
-  description = "Maximum burst of concurrent requests allowed across the whole API"
-  type        = number
-  default     = 100
-}
-
-variable "api_rate_limit_per_ip" {
-  description = "Requests one IP may make to the API in 10 seconds before Cloudflare blocks it for 10 seconds"
-  type        = number
-  default     = 100
+  validation {
+    condition     = var.lambda_account_concurrency >= 8
+    error_message = "lambda_account_concurrency must be at least 8."
+  }
 }
 
 # ------------------------------

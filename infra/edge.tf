@@ -66,7 +66,7 @@ resource "cloudflare_ruleset" "api_rate_limit" {
     ratelimit {
       characteristics     = ["cf.colo.id", "ip.src"]
       period              = 10
-      requests_per_period = var.api_rate_limit_per_ip
+      requests_per_period = var.lambda_account_concurrency
       mitigation_timeout  = 10
     }
   }
@@ -94,4 +94,9 @@ resource "cloudflare_ruleset" "api_cache" {
       }
     }
   }
+}
+
+resource "cloudflare_tiered_cache" "flightatlas_io" {
+  zone_id    = var.cloudflare_zone_io_id
+  cache_type = "smart"
 }
